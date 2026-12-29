@@ -19,7 +19,9 @@ predicates, and atomically commit aggregate/child/audit changes. Roll back on
 failure. The schema forces row-level security and uses composite tenant-scoped
 foreign keys. Application roles must not have `BYPASSRLS`.
 
-## Concurrency and replay
+## Creation, concurrency and replay
+
+- Initial suite creation inserts the suite aggregate and its selected-application snapshot in one tenant-scoped transaction. The insert is create-only: an existing `(tenant_id, id)` is a conflict, never an implicit upsert. An empty initial Core installation-reference set is valid; Core references are recorded only after Core accepts installation requests.
 
 - Suite writes compare-and-set `(tenant_id, id, revision)`.
 - Activation idempotency is unique on `(tenant_id, idempotency_key_sha256)`.
