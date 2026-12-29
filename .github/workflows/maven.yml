@@ -1,0 +1,42 @@
+name: BOSS Maven
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  domain:
+    name: Java 21 domain build and tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out BOSS
+        uses: actions/checkout@v4
+        with:
+          path: numou-bos
+
+      - name: Check out Numou Core
+        uses: actions/checkout@v4
+        with:
+          repository: andalus-ai/numu
+          path: numu
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: |
+            numou-bos/**/pom.xml
+            numu/core/**/pom.xml
+
+      - name: Install shared Numou parent and Foundation domain artifact
+        run: mvn -B -ntp -f numu/core/pom.xml -pl foundation/numou-foundation-domain -am install -DskipTests
+
+      - name: Verify BOSS reactor
+        run: mvn -B -ntp -f numou-bos/pom.xml verify
