@@ -255,9 +255,10 @@ class JdbcSuiteActivationOperationPostgresTest {
                 .toCompletableFuture().join();
         assertEquals(List.of(requested.id(), installing.id(), waiting.id()),
                 all.stream().map(SuiteActivationOperation::id).toList());
-        assertTrue(operations.findRecoverable(TENANT_A, NOW.plusSeconds(2), 10)
-                .toCompletableFuture().join().stream().noneMatch(op -> op.id().equals(installing.id())
-                        || op.id().equals(waiting.id())), "cutoff is exclusive");
+        assertEquals(List.of(requested.id(), installing.id()),
+                operations.findRecoverable(TENANT_A, NOW.plusSeconds(2), 10)
+                        .toCompletableFuture().join().stream().map(SuiteActivationOperation::id).toList(),
+                "cutoff is exclusive; entries exactly at the cutoff are omitted");
         assertTrue(operations.findRecoverable(TENANT_B, NOW.plusSeconds(10), 10)
                 .toCompletableFuture().join().isEmpty(), "discovery must not cross tenant boundaries");
     }
