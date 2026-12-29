@@ -24,21 +24,20 @@ foreign keys. Application roles must not have `BYPASSRLS`.
 - Suite writes compare-and-set `(tenant_id, id, revision)`.
 - Activation idempotency is unique on `(tenant_id, idempotency_key_sha256)`.
 - Activation creation inserts the operation and its resolved-package snapshot
-  in one transaction. A uniqueness race is resolved by reading the winning
-  operation under the same tenant context.
-- Reusing an activation idempotency key is accepted only when suite instance,
-  host profile, and the complete resolved application/package-version snapshot
-  match.
+  in one transaction. Reusing an activation idempotency key is accepted only
+  when suite instance, host profile, and the complete resolved package
+  snapshot match.
 - Resolved package snapshots and operation identity are immutable after
   creation. Operation updates compare-and-set the revision and atomically
   replace only opaque Core installation-reference children.
 - Lifecycle command IDs are unique per tenant. Replay is accepted only when
   the persisted command fingerprint matches.
-- A lifecycle transition updates the suite aggregate, its child references and
-  the lifecycle audit record in one transaction. If the audit insert conflicts,
-  the aggregate update rolls back with it.
-- Lifecycle replay returns the current persisted suite aggregate associated
-  with the original command, without applying the transition again.
+- A lifecycle transition updates the suite aggregate, its child references,
+  and an audit record in one transaction. An audit conflict rolls back the
+  aggregate update.
+- The audit row stores the exact resulting suite revision, lifecycle status,
+  update timestamp and configuration metadata. Replay reconstructs that
+  historical result rather than returning a later state of the suite.
 - Audit metadata is secret-free and records actor, correlation, action,
   fingerprint, revision/status transition and configuration revision.
 
