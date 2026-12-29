@@ -31,6 +31,14 @@ The reconciliation is idempotent: an identical reference is a no-op; a conflicti
 
 B5.12 service-level tests exercise the two critical replay outcomes: (1) an ACTIVE suite with a lagging operation record is reconciled from the suite's opaque installation references, checked against Core, and completed without issuing another installation request; (2) if Core reports a referenced installation disabled, replay fails closed and does not mark the operation ACTIVE. The test boundary uses in-memory ports; PostgreSQL persistence and Core transport behavior are verified separately at their respective adapter boundaries.
 
+## Explicit operation recovery (B5.13)
+
+A caller with the appropriate suite-activation permission can request recovery by the durable operation UUID, without possessing the original client idempotency key. The command carries no tenant identifier: the application resolves the tenant from the verified actor context, and the repository lookup is tenant-scoped under PostgreSQL RLS.
+
+Recovery rechecks authorization, entitlement and configuration validity, then verifies that the persisted package snapshot contains exactly the selected application IDs. It does not consult the package resolver again and does not accept caller-supplied package data. Core requests use the same stable key derived from operation ID and application ID as ordinary activation, so retries converge on the same Core installation request.
+
+This first explicit recovery increment handles operations in REQUESTED, INSTALLING or WAITING_FOR_ENABLEMENT while the suite is READY or ACTIVATING. FAILED operations are deliberately not silently retried: a later increment must define an explicit retry policy and audit semantics. Recovery does not create a BOSS scheduler or provisioning worker; Core owns durable provisioning and its worker/outbox.
+
 ## Remaining work
 
-This milestone does not implement database adapters, distributed transactions, a reconciliation scheduler, Core transport adapters, or automatic compensation. Repository adapters must enforce atomic uniqueness for `(tenantId, idempotencyKeyHash)` and optimistic revision checks. A later adapter contract suite must exercise these guarantees against the selected persistence technology.
+The explicit recovery API still needs dedicated service and PostgreSQL regression coverage for cross-tenant lookup, stored-snapshot use, replay idempotency and Core idempotency. A bounded discovery query for operator work queues, and an audited FAILED-operation retry policy, remain separate increments. Distributed transactions and automatic compensation are not claimed.
