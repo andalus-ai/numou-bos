@@ -160,7 +160,8 @@ Do not start with a generic plugin marketplace, visual app builder or arbitrary 
 - **B2:** read-only catalog port, Core compatibility port, suite selection validation service, stable issue codes, deterministic validation report and unit tests committed. Catalog persistence remains deferred.
 - **B3:** durable activation operation model, tenant-scoped orchestration ports, separate authorization/entitlement/configuration gates, Core package-resolution and installation delegation contracts, idempotent request keys, partial-progress recovery and Core enablement gate committed. Database/Core adapters and reconciliation worker remain deferred.
 - **B4:** immutable business workspace composition projection and domain invariants committed. Host workspace persistence, membership/authorization integration, Core enabled-installation projection adapter, endpoints and Alhambra UI remain deferred.
-- **B5–B6:** not started.
+- **B5:** initial application contracts for suspend/resume/archive/configuration updates, command replay, optimistic concurrency and atomic audit persistence are implemented. Database adapters, API wiring, package upgrades, optional application changes, export and operator reconciliation remain deferred.
+- **B6:** product integration not started.
 
 ## 9. Acceptance criteria for the first implementation
 
