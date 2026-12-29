@@ -214,6 +214,69 @@ class JdbcSuiteActivationOperationPostgresTest {
         assertTrue(operations.find(TENANT_B, operationA.id()).toCompletableFuture().join().isEmpty());
     }
 
+    @Test
+    void recoverableDiscoveryIsTenantScopedBoundedOrderedAndExcludesTerminalOperations() {
+        SuiteActivationOperation requested = operationForTenant(TENANT_A);
+        operations.createIfAbsent(requested).toCompletableFuture().join();
+
+        SuiteActivationOperation installing = operationForTenant(TENANT_A);
+        operations.createIfAbsent(installing).toCompletableFuture().join();
+        installing = installing.recordInstallation(
+                new CoreInstallationReference("numou.analytics", "core-install-discovery-1"), NOW.plusSeconds(1));
+        operations.save(installing, 1).toCompletableFuture().join();
+
+        SuiteActivationOperation waiting = operationForTenant(TENANT_A);
+        operations.createIfAbsent(waiting).toCompletableFuture().join();
+        waiting = waiting.recordInstallation(
+                new CoreInstallationReference("numou.analytics", "core-install-discovery-2"), NOW.plusSeconds(2));
+        operations.save(waiting, 1).toCompletableFuture().join();
+        waiting = waiting.waitingForEnablement(NOW.plusSeconds(3));
+        operations.save(waiting, 2).toCompletableFuture().join();
+
+        SuiteActivationOperation active = operationForTenant(TENANT_A);
+        operations.createIfAbsent(active).toCompletableFuture().join();
+        active = active.recordInstallation(
+                new CoreInstallationReference("numou.analytics", "core-install-discovery-3"), NOW.plusSeconds(4));
+        operations.save(active, 1).toCompletableFuture().join();
+        active = active.activate(NOW.plusSeconds(5));
+        operations.save(active, 2).toCompletableFuture().join();
+
+        SuiteActivationOperation failed = operationForTenant(TENANT_A);
+        operations.createIfAbsent(failed).toCompletableFuture().join();
+        failed = failed.fail("TEST_FAILURE", NOW.plusSeconds(6));
+        operations.save(failed, 1).toCompletableFuture().join();
+
+        var bounded = operations.findRecoverable(TENANT_A, NOW.plusSeconds(10), 2)
+                .toCompletableFuture().join();
+        assertEquals(List.of(requested.id(), installing.id()),
+                bounded.stream().map(SuiteActivationOperation::id).toList());
+
+        var all = operations.findRecoverable(TENANT_A, NOW.plusSeconds(10), 10)
+                .toCompletableFuture().join();
+        assertEquals(List.of(requested.id(), installing.id(), waiting.id()),
+                all.stream().map(SuiteActivationOperation::id).toList());
+        assertTrue(operations.findRecoverable(TENANT_A, NOW.plusSeconds(2), 10)
+                .toCompletableFuture().join().stream().noneMatch(op -> op.id().equals(installing.id())
+                        || op.id().equals(waiting.id())), "cutoff is exclusive");
+        assertTrue(operations.findRecoverable(TENANT_B, NOW.plusSeconds(10), 10)
+                .toCompletableFuture().join().isEmpty(), "discovery must not cross tenant boundaries");
+    }
+
+    @Test
+    void recoverableDiscoveryRejectsInvalidBounds() {
+        assertThrows(IllegalArgumentException.class,
+                () -> operations.findRecoverable(TENANT_A, NOW, 0));
+        assertThrows(IllegalArgumentException.class,
+                () -> operations.findRecoverable(TENANT_A, NOW, 201));
+        assertThrows(NullPointerException.class,
+                () -> operations.findRecoverable(TENANT_A, null, 10));
+    }
+
+    private static SuiteActivationOperation operationForTenant(TenantId tenant) {
+        SuiteInstance suite = createSuite(tenant);
+        return operation(tenant, suite.id(), "numou.analytics", "1.2.0");
+    }
+
     private static SuiteActivationOperation operation(TenantId tenant, SuiteInstanceId suiteId,
             String applicationId, String version) {
         return SuiteActivationOperation.start(UUID.randomUUID(), tenant, suiteId,
