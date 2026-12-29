@@ -95,8 +95,23 @@ public final class ActivateSuiteService {
             CompletionStage<SuiteActivationOperation> operationStage = operation.status() == SuiteActivationOperationStatus.FAILED
                     ? operations.save(operation.retry(clock.instant()), operation.revision())
                     : CompletableFuture.completedFuture(operation);
-            return operationStage.thenCompose(resumed -> prepareInstance(initial)
-                    .thenCompose(ready -> requestMissing(actor, command, ready, resumed, created.created())));
+            return operationStage.thenCompose(resumed -> {
+                if (initial.status() == SuiteLifecycleStatus.ACTIVE) {
+                    return core.allEnabled(actor.tenantId(), initial.installations()).thenCompose(enabled -> {
+                        if (!enabled) return CompletableFuture.failedFuture(
+                                new IllegalStateException("suite is ACTIVE but Core no longer reports every referenced installation enabled"));
+                        SuiteActivationOperation completed = resumed.status() == SuiteActivationOperationStatus.ACTIVE
+                                ? resumed : resumed.activate(clock.instant());
+                        CompletionStage<SuiteActivationOperation> saved = completed == resumed
+                                ? CompletableFuture.completedFuture(resumed)
+                                : operations.save(completed, resumed.revision());
+                        return saved.thenApply(op -> new SuiteActivationResult(
+                                SuiteActivationResult.Outcome.REPLAYED, initial, op));
+                    });
+                }
+                return prepareInstance(initial).thenCompose(ready ->
+                        requestMissing(actor, command, ready, resumed, created.created()));
+            });
         });
     }
 
