@@ -52,7 +52,9 @@ classpath migrations through Flyway when explicitly invoked; it is not called
 implicitly at application startup. Run it with a deployment/migration role
 that has DDL privileges, separately from the restricted tenant-scoped runtime
 role. PostgreSQL Testcontainers coverage currently exercises suite aggregate
-creation/read, duplicate-create conflict, tenant isolation and migration
-repeatability. Optimistic concurrency, lifecycle/activation replay, rollback
-fault injection and deployment-role/RLS integration remain to be tested.
+creation/read, duplicate-create conflict, tenant isolation, migration
+repeatability, optimistic revision conflicts, aggregate/child rollback after
+an injected child-write failure, lifecycle audit atomicity, and historical
+lifecycle command replay. Activation-operation replay/concurrency and
+least-privilege deployment-role/RLS integration remain to be tested.
 These JDBC adapters are not yet a production-readiness claim.
