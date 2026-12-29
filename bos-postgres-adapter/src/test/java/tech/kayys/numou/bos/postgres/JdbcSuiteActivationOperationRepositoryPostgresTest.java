@@ -273,6 +273,76 @@ class JdbcSuiteActivationOperationPostgresTest {
                 () -> operations.findRecoverable(TENANT_A, null, 10));
     }
 
+    @Test
+    void recoveryClaimsAreExclusiveTenantScopedAndDoNotMutateBusinessOperation() {
+        SuiteActivationOperation operation = operationForTenant(TENANT_A);
+        operations.createIfAbsent(operation).toCompletableFuture().join();
+        UUID firstToken = UUID.randomUUID();
+        UUID secondToken = UUID.randomUUID();
+        Instant claimAt = NOW.plusSeconds(10);
+        Instant firstExpiry = NOW.plusSeconds(40);
+
+        var first = operations.claimRecoverable(TENANT_A, operation.id(), "operator-a",
+                firstToken, claimAt, firstExpiry).toCompletableFuture().join().orElseThrow();
+        assertEquals("operator-a", first.ownerId());
+        assertEquals(firstToken, first.fencingToken());
+        assertTrue(operations.claimRecoverable(TENANT_A, operation.id(), "operator-b",
+                secondToken, claimAt, firstExpiry).toCompletableFuture().join().isEmpty());
+        assertTrue(operations.claimRecoverable(TENANT_B, operation.id(), "operator-b",
+                secondToken, claimAt, firstExpiry).toCompletableFuture().join().isEmpty());
+
+        SuiteActivationOperation unchanged = operations.find(TENANT_A, operation.id())
+                .toCompletableFuture().join().orElseThrow();
+        assertEquals(operation.status(), unchanged.status());
+        assertEquals(operation.updatedAt(), unchanged.updatedAt());
+        assertEquals(operation.revision(), unchanged.revision());
+    }
+
+    @Test
+    void expiredClaimCanBeReclaimedAndOldFencingTokenCannotRenewOrRelease() {
+        SuiteActivationOperation operation = operationForTenant(TENANT_A);
+        operations.createIfAbsent(operation).toCompletableFuture().join();
+        Instant firstAt = NOW.plusSeconds(10);
+        Instant firstExpiry = NOW.plusSeconds(20);
+        UUID firstToken = UUID.randomUUID();
+        UUID replacementToken = UUID.randomUUID();
+
+        operations.claimRecoverable(TENANT_A, operation.id(), "operator-a", firstToken,
+                firstAt, firstExpiry).toCompletableFuture().join().orElseThrow();
+
+        // Exact expiry is considered expired (lease_until <= now).
+        Instant reclaimAt = firstExpiry;
+        var replacement = operations.claimRecoverable(TENANT_A, operation.id(), "operator-b",
+                replacementToken, reclaimAt, reclaimAt.plusSeconds(30)).toCompletableFuture().join().orElseThrow();
+        assertEquals("operator-b", replacement.ownerId());
+        assertEquals(replacementToken, replacement.fencingToken());
+
+        assertTrue(operations.renewClaim(TENANT_A, operation.id(), "operator-a", firstToken,
+                reclaimAt.plusSeconds(1), reclaimAt.plusSeconds(50)).toCompletableFuture().join().isEmpty());
+        assertFalse(operations.releaseClaim(TENANT_A, operation.id(), "operator-a", firstToken,
+                reclaimAt.plusSeconds(1)).toCompletableFuture().join());
+        assertTrue(operations.releaseClaim(TENANT_A, operation.id(), "operator-b", replacementToken,
+                reclaimAt.plusSeconds(1)).toCompletableFuture().join());
+    }
+
+    @Test
+    void onlyCurrentOwnerAndFencingTokenCanRenewLiveLease() {
+        SuiteActivationOperation operation = operationForTenant(TENANT_A);
+        operations.createIfAbsent(operation).toCompletableFuture().join();
+        Instant at = NOW.plusSeconds(10);
+        UUID token = UUID.randomUUID();
+        operations.claimRecoverable(TENANT_A, operation.id(), "operator-a", token,
+                at, at.plusSeconds(20)).toCompletableFuture().join().orElseThrow();
+
+        assertTrue(operations.renewClaim(TENANT_A, operation.id(), "operator-b", token,
+                at.plusSeconds(1), at.plusSeconds(40)).toCompletableFuture().join().isEmpty());
+        assertTrue(operations.renewClaim(TENANT_A, operation.id(), "operator-a", UUID.randomUUID(),
+                at.plusSeconds(1), at.plusSeconds(40)).toCompletableFuture().join().isEmpty());
+        var renewed = operations.renewClaim(TENANT_A, operation.id(), "operator-a", token,
+                at.plusSeconds(1), at.plusSeconds(40)).toCompletableFuture().join().orElseThrow();
+        assertEquals(at.plusSeconds(40), renewed.leaseUntil());
+    }
+
     private static SuiteActivationOperation operationForTenant(TenantId tenant) {
         SuiteInstance suite = createSuite(tenant);
         return operation(tenant, suite.id(), "numou.analytics", "1.2.0");
