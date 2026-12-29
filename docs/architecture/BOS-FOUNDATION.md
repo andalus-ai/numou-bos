@@ -1,6 +1,6 @@
 # Numou BOSS — Architecture Foundation
 
-- **Status:** Architecture baseline with B1 suite domain, B2 catalog validation and B3 activation orchestration contracts implemented.
+- **Status:** Architecture baseline with B1 suite domain, B2 catalog validation, B3 activation orchestration contracts and initial B4 workspace composition model implemented.
 - **Repository:** `andalus-ai/numou-bos`
 - **Product target:** Syirkah.com / Syirkah BOSS
 - **Platform foundation:** `andalus-ai/numu`
@@ -159,7 +159,8 @@ Do not start with a generic plugin marketplace, visual app builder or arbitrary 
 - **B1:** initial domain model, Maven domain module and JUnit tests committed. B1/B2 reactor CI run #17 passed.
 - **B2:** read-only catalog port, Core compatibility port, suite selection validation service, stable issue codes, deterministic validation report and unit tests committed. Catalog persistence remains deferred.
 - **B3:** durable activation operation model, tenant-scoped orchestration ports, separate authorization/entitlement/configuration gates, Core package-resolution and installation delegation contracts, idempotent request keys, partial-progress recovery and Core enablement gate committed. Database/Core adapters and reconciliation worker remain deferred.
-- **B4–B6:** not started.
+- **B4:** immutable business workspace composition projection and domain invariants committed. Host workspace persistence, membership/authorization integration, Core enabled-installation projection adapter, endpoints and Alhambra UI remain deferred.
+- **B5–B6:** not started.
 
 ## 9. Acceptance criteria for the first implementation
 
