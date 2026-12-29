@@ -27,6 +27,10 @@ The reconciliation is idempotent: an identical reference is a no-op; a conflicti
 - The suite and operation repositories are not assumed to share a transaction. Recovery is therefore explicit and replayable.
 - A suite projection marked `ACTIVE` while Core reports a referenced installation disabled fails closed; BOSS does not silently reactivate or rewrite Core state.
 
+## Verified recovery behavior
+
+B5.12 service-level tests exercise the two critical replay outcomes: (1) an ACTIVE suite with a lagging operation record is reconciled from the suite's opaque installation references, checked against Core, and completed without issuing another installation request; (2) if Core reports a referenced installation disabled, replay fails closed and does not mark the operation ACTIVE. The test boundary uses in-memory ports; PostgreSQL persistence and Core transport behavior are verified separately at their respective adapter boundaries.
+
 ## Remaining work
 
 This milestone does not implement database adapters, distributed transactions, a reconciliation scheduler, Core transport adapters, or automatic compensation. Repository adapters must enforce atomic uniqueness for `(tenantId, idempotencyKeyHash)` and optimistic revision checks. A later adapter contract suite must exercise these guarantees against the selected persistence technology.
