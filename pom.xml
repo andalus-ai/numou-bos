@@ -16,5 +16,6 @@
     <modules>
         <module>bos-domain</module>
         <module>bos-application</module>
+        <module>bos-postgres-adapter</module>
     </modules>
 </project>
