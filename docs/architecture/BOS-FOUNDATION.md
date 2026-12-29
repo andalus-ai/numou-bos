@@ -1,6 +1,6 @@
 # Numou BOSS — Architecture Foundation
 
-- **Status:** Initial architecture baseline; implementation not implied.
+- **Status:** Architecture baseline with B1 suite domain, B2 catalog validation and B3 activation orchestration contracts implemented.
 - **Repository:** `andalus-ai/numou-bos`
 - **Product target:** Syirkah.com / Syirkah BOSS
 - **Platform foundation:** `andalus-ai/numu`
@@ -146,7 +146,7 @@ BOSS should keep a projection of suite composition and installation references; 
 1. **B0 — Contract and ownership audit:** inspect Core M1–M8 live code, descriptor schema, resolver, installation lifecycle, adapters and workflows; map what BOSS can call today.
 2. **B1 — BOSS suite model:** define suite definition, suite version, suite instance, selected capability references and lifecycle invariants. No installer duplication. Initial framework-neutral domain module and tests are now committed; see [Suite Domain Model](BOS-SUITE-DOMAIN-MODEL.md) and [Suite Catalog and Validation](BOS-SUITE-CATALOG-VALIDATION.md).
 3. **B2 — Suite catalog and validation:** publish/read trusted suite definitions and validate composition against Core's resolver contract.
-4. **B3 — Suite selection and activation orchestration:** authorize, check entitlement, validate configuration and delegate installations to Core.
+4. **B3 — Suite selection and activation orchestration:** authorize, check entitlement, validate configuration and delegate installations to Core. Initial durable operation model and application coordinator are committed; persistence/Core adapters and reconciliation worker remain.
 5. **B4 — Business workspace composition:** expose tenant-authorized workspace/navigation projections using Alhambra-facing contracts.
 6. **B5 — Operations:** suite upgrades, optional module changes, suspension, archive, export and operator-safe reconciliation.
 7. **B6 — Product integration:** Syirkah BOSS SaaS onboarding, subscription/entitlement integration and selected business suites.
@@ -156,9 +156,10 @@ Do not start with a generic plugin marketplace, visual app builder or arbitrary 
 ### Current milestone status
 
 - **B0:** source/contract audit documented; Core PostgreSQL adapter compile blocker and focused CI verification remain upstream gates.
-- **B1:** initial domain model, Maven domain module and JUnit tests committed. The first CI run exposed and B2 follow-up corrected a test/API mismatch; latest CI result must be checked before declaring the reactor green.
-- **B2:** read-only catalog port, Core compatibility port, suite selection validation service, stable issue codes, deterministic validation report and unit tests committed. Catalog persistence and Core runtime adapter remain deferred.
-- **B3–B6:** not started.
+- **B1:** initial domain model, Maven domain module and JUnit tests committed. B1/B2 reactor CI run #17 passed.
+- **B2:** read-only catalog port, Core compatibility port, suite selection validation service, stable issue codes, deterministic validation report and unit tests committed. Catalog persistence remains deferred.
+- **B3:** durable activation operation model, tenant-scoped orchestration ports, separate authorization/entitlement/configuration gates, Core package-resolution and installation delegation contracts, idempotent request keys, partial-progress recovery and Core enablement gate committed. Database/Core adapters and reconciliation worker remain deferred.
+- **B4–B6:** not started.
 
 ## 9. Acceptance criteria for the first implementation
 
