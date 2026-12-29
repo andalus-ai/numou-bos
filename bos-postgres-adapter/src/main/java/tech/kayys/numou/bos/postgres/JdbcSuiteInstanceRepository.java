@@ -35,6 +35,11 @@ public final class JdbcSuiteInstanceRepository implements SuiteInstanceRepositor
     @Override
     public CompletionStage<SuiteInstance> create(SuiteInstance instance) {
         Objects.requireNonNull(instance, "instance");
+        if (instance.status() != SuiteLifecycleStatus.DRAFT || instance.revision() != 1
+                || !instance.installations().isEmpty()) {
+            return CompletableFuture.failedFuture(new IllegalArgumentException(
+                    "A new suite instance must be a revision-1 DRAFT without Core installation references"));
+        }
         try {
             SuiteInstance created = transactions.execute(instance.tenantId(), connection -> {
                 String insert = """
