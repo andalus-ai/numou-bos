@@ -187,6 +187,29 @@ class ActivateSuiteRecoveryTest {
         }
 
         @Override
+        public CompletableFuture<Optional<SuiteActivationRecoveryClaim>> claimRecoverable(
+                TenantId tenant, UUID operationId, String owner, UUID token, Instant now, Instant leaseUntil) {
+            if (operation == null || !operation.tenantId().equals(tenant) || !operation.id().equals(operationId)
+                    || operation.status() == SuiteActivationOperationStatus.ACTIVE
+                    || operation.status() == SuiteActivationOperationStatus.FAILED)
+                return CompletableFuture.completedFuture(Optional.empty());
+            return CompletableFuture.completedFuture(Optional.of(new SuiteActivationRecoveryClaim(
+                    tenant, operationId, owner, token, leaseUntil)));
+        }
+
+        @Override
+        public CompletableFuture<Optional<SuiteActivationRecoveryClaim>> renewClaim(
+                TenantId tenant, UUID operationId, String owner, UUID token, Instant now, Instant leaseUntil) {
+            return CompletableFuture.completedFuture(Optional.empty());
+        }
+
+        @Override
+        public CompletableFuture<Boolean> releaseClaim(
+                TenantId tenant, UUID operationId, String owner, UUID token, Instant now) {
+            return CompletableFuture.completedFuture(false);
+        }
+
+        @Override
         public CompletableFuture<SuiteActivationOperation> save(SuiteActivationOperation candidate,
                 long expectedRevision) {
             if (operation == null || operation.revision() != expectedRevision
