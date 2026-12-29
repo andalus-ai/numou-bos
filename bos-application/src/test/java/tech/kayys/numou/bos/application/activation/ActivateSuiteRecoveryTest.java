@@ -174,6 +174,19 @@ class ActivateSuiteRecoveryTest {
         }
 
         @Override
+        public CompletableFuture<List<SuiteActivationOperation>> findRecoverable(
+                TenantId tenant, Instant updatedBefore, int limit) {
+            if (limit < 1 || limit > 200)
+                return CompletableFuture.failedFuture(new IllegalArgumentException("invalid limit"));
+            if (operation == null || !operation.tenantId().equals(tenant)
+                    || !operation.updatedAt().isBefore(updatedBefore)
+                    || operation.status() == SuiteActivationOperationStatus.ACTIVE
+                    || operation.status() == SuiteActivationOperationStatus.FAILED)
+                return CompletableFuture.completedFuture(List.of());
+            return CompletableFuture.completedFuture(List.of(operation).subList(0, Math.min(1, limit)));
+        }
+
+        @Override
         public CompletableFuture<SuiteActivationOperation> save(SuiteActivationOperation candidate,
                 long expectedRevision) {
             if (operation == null || operation.revision() != expectedRevision
