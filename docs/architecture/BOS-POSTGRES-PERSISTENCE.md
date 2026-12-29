@@ -26,6 +26,7 @@ foreign keys. Application roles must not have `BYPASSRLS`.
 
 - Suite writes compare-and-set `(tenant_id, id, revision)`.
 - Activation idempotency is unique on `(tenant_id, idempotency_key_sha256)`.
+- Activation operation lookup uses `(tenant_id, id)` inside the tenant transaction runner; a cross-tenant UUID is indistinguishable from a missing operation.
 - Activation creation inserts the operation and its resolved-package snapshot
   in one transaction. Reusing an activation idempotency key is accepted only
   when suite instance, host profile, and the complete resolved package
@@ -55,6 +56,6 @@ role. PostgreSQL Testcontainers coverage currently exercises suite aggregate
 creation/read, duplicate-create conflict, tenant isolation, migration
 repeatability, optimistic revision conflicts, aggregate/child rollback after
 an injected child-write failure, lifecycle audit atomicity, and historical
-lifecycle command replay. Activation-operation tests additionally exercise concurrent same-key creation, immutable package-snapshot conflict detection, rollback of partial operation/package creation, atomic installation-reference/revision updates, stale writers, and tenant-scoped idempotency. Least-privilege deployment-role/RLS integration remains to be tested.
+lifecycle command replay. Activation-operation tests additionally exercise concurrent same-key creation, immutable package-snapshot conflict detection, rollback of partial operation/package creation, atomic installation-reference/revision updates, stale writers, and tenant-scoped idempotency. Operation lookup also verifies tenant isolation against PostgreSQL RLS. Least-privilege deployment-role/RLS integration remains to be tested.
 Least-privilege deployment-role/RLS integration remains to be tested.
 These JDBC adapters are not yet a production-readiness claim.
