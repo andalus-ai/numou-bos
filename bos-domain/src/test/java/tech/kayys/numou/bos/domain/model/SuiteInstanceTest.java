@@ -42,7 +42,9 @@ class SuiteInstanceTest {
                 .beginValidation(T0.plusSeconds(2)).markReady(T0.plusSeconds(3)).beginActivation(T0.plusSeconds(4));
         assertThrows(IllegalStateException.class, () -> instance.activate(T0.plusSeconds(5)));
 
-        var partiallyInstalled = instance.recordInstallation(new CoreInstallationReference("numou.commerce", "core-install-1"), T0.plusSeconds(5));
+        var firstReference = new CoreInstallationReference("numou.commerce", "core-install-1");
+        var partiallyInstalled = instance.recordInstallation(firstReference, T0.plusSeconds(5));
+        assertSame(partiallyInstalled, partiallyInstalled.recordInstallation(firstReference, T0.plusSeconds(6)));
         assertThrows(IllegalStateException.class, () -> partiallyInstalled.activate(T0.plusSeconds(6)));
         var fullyInstalled = partiallyInstalled.recordInstallation(
                 new CoreInstallationReference("numou.analytics", "core-install-2"), T0.plusSeconds(6));
@@ -57,16 +59,19 @@ class SuiteInstanceTest {
         var selection = SuiteSelectionSnapshot.fromDefinition(definition, List.of(), T0);
         var instance = SuiteInstance.draft(TENANT, SuiteInstanceId.generate(), definition.id(),
                 definition.version(), selection, config(), T0)
-                .beginValidation(T0.plusSeconds(1)).markReady(T0.plusSeconds(2));
+                .beginValidation(T0.plusSeconds(1)).markReady(T0.plusSeconds(2)).beginActivation(T0.plusSeconds(3))
+                .recordInstallation(new CoreInstallationReference("numou.commerce", "core-install-archive"), T0.plusSeconds(4))
+                .activate(T0.plusSeconds(5)).suspend(T0.plusSeconds(6));
         var nextConfig = new SuiteConfigurationRevision(2, "retail-config/v1", "sha256:def",
                 "config://tenant/retail/2", T0.plusSeconds(3));
-        var configured = instance.updateConfiguration(nextConfig, T0.plusSeconds(3));
+        var configured = instance.updateConfiguration(nextConfig, T0.plusSeconds(7));
         assertEquals(2, configured.configuration().revision());
         assertThrows(IllegalArgumentException.class,
-                () -> configured.updateConfiguration(config(), T0.plusSeconds(4)));
-        var archived = configured.beginArchive(T0.plusSeconds(4)).archive(T0.plusSeconds(5));
+                () -> configured.updateConfiguration(config(), T0.plusSeconds(8)));
+        var archived = configured.beginArchive(T0.plusSeconds(8)).archive(T0.plusSeconds(9));
         assertEquals(SuiteLifecycleStatus.ARCHIVED, archived.status());
-        assertTrue(archived.installations().isEmpty());
+        assertEquals(List.of(new CoreInstallationReference("numou.commerce", "core-install-archive")),
+                archived.installations());
     }
 
     @Test void suspensionAndResumeAreExplicit() {
