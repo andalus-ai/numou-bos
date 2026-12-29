@@ -158,8 +158,9 @@ public final class ActivateSuiteService {
                         persistOperationReference(state.operation(), reference).thenApply(savedOperation ->
                                 new State(savedInstance, savedOperation)));
             }
+            SuiteInstance unchanged = state.instance();
             return persistOperationReference(state.operation(), reference)
-                    .thenApply(savedOperation -> new State(nextInstance, savedOperation));
+                    .thenApply(savedOperation -> new State(unchanged, savedOperation));
         });
     }
 
