@@ -12,9 +12,8 @@ import tech.kayys.numou.bos.domain.identity.SuiteInstanceId;
 import tech.kayys.numou.bos.domain.model.*;
 import tech.kayys.numou.foundation.domain.tenant.TenantId;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.sql.Connection;
+import java.sql.ResultSet;
 import java.sql.Statement;
 import java.time.Instant;
 import java.util.List;
@@ -31,19 +30,36 @@ class JdbcSuiteInstanceRepositoryPostgresTest {
     @Container
     static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
 
+    static PGSimpleDataSource dataSource;
+    static BosPostgresMigrationRunner migrationRunner;
     static JdbcSuiteInstanceRepository repository;
 
     @BeforeAll
     static void initializeDatabase() throws Exception {
-        PGSimpleDataSource dataSource = new PGSimpleDataSource();
+        dataSource = new PGSimpleDataSource();
         dataSource.setURL(POSTGRES.getJdbcUrl());
         dataSource.setUser(POSTGRES.getUsername());
         dataSource.setPassword(POSTGRES.getPassword());
-        try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
-            String migration = Files.readString(Path.of("src/main/resources/db/migration/V1__bos_suite_persistence.sql"));
-            statement.execute(migration);
-        }
+        migrationRunner = new BosPostgresMigrationRunner(dataSource);
+        migrationRunner.migrate();
         repository = new JdbcSuiteInstanceRepository(new JdbcTenantTransactionRunner(dataSource));
+    }
+
+    @Test
+    void migrationRunnerIsRepeatableAndTracksAppliedMigrations() throws Exception {
+        int before;
+        try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement();
+             ResultSet rows = statement.executeQuery("SELECT count(*) FROM flyway_schema_history WHERE success = true")) {
+            assertTrue(rows.next());
+            before = rows.getInt(1);
+        }
+        assertTrue(before >= 1);
+        migrationRunner.migrate();
+        try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement();
+             ResultSet rows = statement.executeQuery("SELECT count(*) FROM flyway_schema_history WHERE success = true")) {
+            assertTrue(rows.next());
+            assertEquals(before, rows.getInt(1));
+        }
     }
 
     @Test
