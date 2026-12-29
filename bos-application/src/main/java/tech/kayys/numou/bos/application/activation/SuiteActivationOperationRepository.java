@@ -27,6 +27,23 @@ public interface SuiteActivationOperationRepository {
     CompletionStage<List<SuiteActivationOperation>> findRecoverable(
             TenantId tenantId, Instant updatedBefore, int limit);
 
+    /**
+     * Atomically claims a non-terminal operation when no live lease exists.
+     * A lease is expired at the exact instant {@code now} (leaseUntil <= now).
+     */
+    CompletionStage<Optional<SuiteActivationRecoveryClaim>> claimRecoverable(
+            TenantId tenantId, UUID operationId, String ownerId, UUID fencingToken,
+            Instant now, Instant leaseUntil);
+
+    /** Renews only a live lease held by the matching owner and fencing token. */
+    CompletionStage<Optional<SuiteActivationRecoveryClaim>> renewClaim(
+            TenantId tenantId, UUID operationId, String ownerId, UUID fencingToken,
+            Instant now, Instant leaseUntil);
+
+    /** Releases only a live lease held by the matching owner and fencing token. */
+    CompletionStage<Boolean> releaseClaim(
+            TenantId tenantId, UUID operationId, String ownerId, UUID fencingToken, Instant now);
+
     record CreateResult(boolean created, SuiteActivationOperation operation) {
         public CreateResult {
             if (operation == null) throw new IllegalArgumentException("operation is required");
