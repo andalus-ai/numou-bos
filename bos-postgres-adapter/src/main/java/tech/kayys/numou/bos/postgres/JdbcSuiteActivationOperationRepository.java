@@ -95,6 +95,19 @@ public final class JdbcSuiteActivationOperationRepository implements SuiteActiva
         }
     }
 
+    @Override
+    public CompletionStage<Optional<SuiteActivationOperation>> find(TenantId tenantId, UUID operationId) {
+        Objects.requireNonNull(tenantId, "tenantId");
+        Objects.requireNonNull(operationId, "operationId");
+        try {
+            Optional<SuiteActivationOperation> found = transactions.execute(tenantId,
+                    connection -> load(connection, tenantId, operationId));
+            return CompletableFuture.completedFuture(found);
+        } catch (RuntimeException failure) {
+            return CompletableFuture.failedFuture(failure);
+        }
+    }
+
     private void insertOperation(Connection connection, SuiteActivationOperation operation) throws SQLException {
         String sql = """
             INSERT INTO bos_suite_activation_operations
