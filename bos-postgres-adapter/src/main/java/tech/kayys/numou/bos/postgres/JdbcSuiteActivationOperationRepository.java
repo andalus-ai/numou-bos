@@ -1,6 +1,7 @@
 package tech.kayys.numou.bos.postgres;
 
 import tech.kayys.numou.bos.application.activation.SuiteActivationOperationRepository;
+import tech.kayys.numou.bos.application.activation.SuiteActivationRecoveryClaim;
 import tech.kayys.numou.bos.domain.identity.SuiteInstanceId;
 import tech.kayys.numou.bos.domain.model.CoreInstallationReference;
 import tech.kayys.numou.bos.domain.model.ResolvedSuiteApplication;
@@ -148,6 +149,139 @@ public final class JdbcSuiteActivationOperationRepository implements SuiteActiva
         } catch (RuntimeException failure) {
             return CompletableFuture.failedFuture(failure);
         }
+    }
+
+    @Override
+    public CompletionStage<Optional<SuiteActivationRecoveryClaim>> claimRecoverable(
+            TenantId tenantId, UUID operationId, String ownerId, UUID fencingToken,
+            Instant now, Instant leaseUntil) {
+        validateClaimArguments(tenantId, operationId, ownerId, fencingToken, now, leaseUntil);
+        try {
+            Optional<SuiteActivationRecoveryClaim> claim = transactions.execute(tenantId, connection -> {
+                // Lock the business operation first. This serializes claim attempts with
+                // terminal status transitions without changing operation.updated_at.
+                try (PreparedStatement lock = connection.prepareStatement("""
+                        SELECT operation_status FROM bos_suite_activation_operations
+                        WHERE tenant_id=? AND id=? FOR UPDATE
+                        """)) {
+                    lock.setObject(1, tenantId.value());
+                    lock.setObject(2, operationId);
+                    try (ResultSet row = lock.executeQuery()) {
+                        if (!row.next() || !isRecoverable(SuiteActivationOperationStatus.valueOf(
+                                row.getString(1)))) return Optional.empty();
+                    }
+                }
+                try (PreparedStatement statement = connection.prepareStatement("""
+                        INSERT INTO bos_suite_activation_recovery_claims
+                            (tenant_id, operation_id, owner_id, fencing_token, claimed_at, lease_until)
+                        VALUES (?, ?, ?, ?, ?, ?)
+                        ON CONFLICT (tenant_id, operation_id) DO UPDATE
+                        SET owner_id=EXCLUDED.owner_id, fencing_token=EXCLUDED.fencing_token,
+                            claimed_at=EXCLUDED.claimed_at, lease_until=EXCLUDED.lease_until
+                        WHERE bos_suite_activation_recovery_claims.lease_until <= ?
+                        RETURNING tenant_id, operation_id, owner_id, fencing_token, lease_until
+                        """)) {
+                    statement.setObject(1, tenantId.value());
+                    statement.setObject(2, operationId);
+                    statement.setString(3, ownerId.trim());
+                    statement.setObject(4, fencingToken);
+                    statement.setTimestamp(5, Timestamp.from(now));
+                    statement.setTimestamp(6, Timestamp.from(leaseUntil));
+                    statement.setTimestamp(7, Timestamp.from(now));
+                    try (ResultSet row = statement.executeQuery()) {
+                        return row.next() ? Optional.of(readClaim(row)) : Optional.empty();
+                    }
+                }
+            });
+            return CompletableFuture.completedFuture(claim);
+        } catch (RuntimeException failure) {
+            return CompletableFuture.failedFuture(failure);
+        }
+    }
+
+    @Override
+    public CompletionStage<Optional<SuiteActivationRecoveryClaim>> renewClaim(
+            TenantId tenantId, UUID operationId, String ownerId, UUID fencingToken,
+            Instant now, Instant leaseUntil) {
+        validateClaimArguments(tenantId, operationId, ownerId, fencingToken, now, leaseUntil);
+        try {
+            Optional<SuiteActivationRecoveryClaim> claim = transactions.execute(tenantId, connection -> {
+                try (PreparedStatement statement = connection.prepareStatement("""
+                        UPDATE bos_suite_activation_recovery_claims
+                        SET lease_until=?
+                        WHERE tenant_id=? AND operation_id=? AND owner_id=? AND fencing_token=?
+                          AND lease_until > ?
+                          AND EXISTS (
+                            SELECT 1 FROM bos_suite_activation_operations o
+                            WHERE o.tenant_id=? AND o.id=? AND o.operation_status IN
+                                ('REQUESTED','INSTALLING','WAITING_FOR_ENABLEMENT')
+                          )
+                        RETURNING tenant_id, operation_id, owner_id, fencing_token, lease_until
+                        """)) {
+                    statement.setTimestamp(1, Timestamp.from(leaseUntil));
+                    statement.setObject(2, tenantId.value());
+                    statement.setObject(3, operationId);
+                    statement.setString(4, ownerId.trim());
+                    statement.setObject(5, fencingToken);
+                    statement.setTimestamp(6, Timestamp.from(now));
+                    statement.setObject(7, tenantId.value());
+                    statement.setObject(8, operationId);
+                    try (ResultSet row = statement.executeQuery()) {
+                        return row.next() ? Optional.of(readClaim(row)) : Optional.empty();
+                    }
+                }
+            });
+            return CompletableFuture.completedFuture(claim);
+        } catch (RuntimeException failure) {
+            return CompletableFuture.failedFuture(failure);
+        }
+    }
+
+    @Override
+    public CompletionStage<Boolean> releaseClaim(
+            TenantId tenantId, UUID operationId, String ownerId, UUID fencingToken, Instant now) {
+        Objects.requireNonNull(tenantId, "tenantId");
+        Objects.requireNonNull(operationId, "operationId");
+        if (ownerId == null || ownerId.isBlank()) throw new IllegalArgumentException("ownerId is required");
+        Objects.requireNonNull(fencingToken, "fencingToken");
+        Objects.requireNonNull(now, "now");
+        try {
+            boolean released = transactions.execute(tenantId, connection -> {
+                try (PreparedStatement statement = connection.prepareStatement("""
+                        DELETE FROM bos_suite_activation_recovery_claims
+                        WHERE tenant_id=? AND operation_id=? AND owner_id=? AND fencing_token=?
+                          AND lease_until > ?
+                        """)) {
+                    statement.setObject(1, tenantId.value());
+                    statement.setObject(2, operationId);
+                    statement.setString(3, ownerId.trim());
+                    statement.setObject(4, fencingToken);
+                    statement.setTimestamp(5, Timestamp.from(now));
+                    return statement.executeUpdate() == 1;
+                }
+            });
+            return CompletableFuture.completedFuture(released);
+        } catch (RuntimeException failure) {
+            return CompletableFuture.failedFuture(failure);
+        }
+    }
+
+    private static SuiteActivationRecoveryClaim readClaim(ResultSet row) throws SQLException {
+        return new SuiteActivationRecoveryClaim(
+                TenantId.of(row.getObject("tenant_id", UUID.class)),
+                row.getObject("operation_id", UUID.class), row.getString("owner_id"),
+                row.getObject("fencing_token", UUID.class), row.getTimestamp("lease_until").toInstant());
+    }
+
+    private static void validateClaimArguments(TenantId tenantId, UUID operationId, String ownerId,
+            UUID fencingToken, Instant now, Instant leaseUntil) {
+        Objects.requireNonNull(tenantId, "tenantId");
+        Objects.requireNonNull(operationId, "operationId");
+        if (ownerId == null || ownerId.isBlank()) throw new IllegalArgumentException("ownerId is required");
+        Objects.requireNonNull(fencingToken, "fencingToken");
+        Objects.requireNonNull(now, "now");
+        Objects.requireNonNull(leaseUntil, "leaseUntil");
+        if (!leaseUntil.isAfter(now)) throw new IllegalArgumentException("leaseUntil must be after now");
     }
 
     private void insertOperation(Connection connection, SuiteActivationOperation operation) throws SQLException {
