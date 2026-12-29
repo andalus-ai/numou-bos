@@ -68,6 +68,14 @@ CREATE TABLE bos_suite_lifecycle_audit (
     from_revision BIGINT NOT NULL CHECK (from_revision >= 1), to_revision BIGINT NOT NULL CHECK (to_revision > from_revision),
     from_status VARCHAR(32) NOT NULL, to_status VARCHAR(32) NOT NULL,
     configuration_revision BIGINT NOT NULL CHECK (configuration_revision >= 1), occurred_at TIMESTAMPTZ NOT NULL,
+    result_revision BIGINT NOT NULL CHECK (result_revision > from_revision),
+    result_status VARCHAR(32) NOT NULL,
+    result_updated_at TIMESTAMPTZ NOT NULL,
+    result_configuration_revision BIGINT NOT NULL CHECK (result_configuration_revision >= 1),
+    result_configuration_schema_ref TEXT NOT NULL CHECK (length(trim(result_configuration_schema_ref)) > 0),
+    result_configuration_content_digest TEXT NOT NULL CHECK (length(trim(result_configuration_content_digest)) > 0),
+    result_configuration_external_ref TEXT NOT NULL CHECK (length(trim(result_configuration_external_ref)) > 0),
+    result_configuration_created_at TIMESTAMPTZ NOT NULL,
     PRIMARY KEY (tenant_id, command_id),
     FOREIGN KEY (tenant_id, suite_instance_id) REFERENCES bos_suite_instances (tenant_id, id) ON DELETE RESTRICT
 );
