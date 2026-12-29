@@ -49,7 +49,7 @@ public final class ManageSuiteService {
                             ? configurations.validate(next) : CompletableFuture.completedFuture(null);
                     return validation.thenCompose(valid -> {
                         var audit = new SuiteLifecycleAuditRecord(command.commandId(), actor.tenantId(), current.id(),
-                                actor.actorId(), actor.correlationId(), command.action(), current.revision(),
+                                actor.actorId(), actor.correlationId(), command.action(), command.fingerprint(), current.revision(),
                                 next.revision(), current.status(), next.status(), next.configuration().revision(),
                                 clock.instant());
                         return suites.saveWithAudit(next, current.revision(), audit);
