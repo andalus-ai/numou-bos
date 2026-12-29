@@ -167,6 +167,28 @@ class JdbcSuiteActivationOperationPostgresTest {
     }
 
     @Test
+    void persistedCoreInstallationReferencesCannotBeRemovedByLaterWrites() {
+        SuiteInstance suite = createSuite(TENANT_A);
+        SuiteActivationOperation started = operation(TENANT_A, suite.id(), "numou.analytics", "1.2.0");
+        operations.createIfAbsent(started).toCompletableFuture().join();
+        SuiteActivationOperation installed = started.recordInstallation(
+                new CoreInstallationReference("numou.analytics", "core-install-immutable"), NOW.plusSeconds(1));
+        operations.save(installed, started.revision()).toCompletableFuture().join();
+
+        SuiteActivationOperation regression = new SuiteActivationOperation(installed.id(), installed.tenantId(),
+                installed.suiteInstanceId(), installed.idempotencyKeyHash(), installed.hostProfile(),
+                SuiteActivationOperationStatus.INSTALLING, installed.revision() + 1, installed.packages(),
+                List.of(), null, installed.createdAt(), NOW.plusSeconds(2));
+        assertInstanceOf(PersistenceConflictException.class,
+                assertThrows(CompletionException.class,
+                        () -> operations.save(regression, installed.revision()).toCompletableFuture().join()).getCause());
+
+        SuiteActivationOperation persisted = operations.createIfAbsent(started).toCompletableFuture()
+                .join().operation();
+        assertEquals(installed.installations(), persisted.installations());
+    }
+
+    @Test
     void identicalIdempotencyKeysAreIsolatedByTenant() {
         SuiteInstance tenantASuite = createSuite(TENANT_A);
         SuiteInstance tenantBSuite = createSuite(TENANT_B);
