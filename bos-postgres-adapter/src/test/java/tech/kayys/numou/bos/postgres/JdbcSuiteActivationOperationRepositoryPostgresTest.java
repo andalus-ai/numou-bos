@@ -204,6 +204,16 @@ class JdbcSuiteActivationOperationPostgresTest {
                 .join().operation().tenantId());
     }
 
+    @Test
+    void operationLookupIsTenantScopedAndDoesNotRevealCrossTenantRecords() {
+        SuiteInstance suiteA = createSuite(TENANT_A);
+        SuiteActivationOperation operationA = operation(TENANT_A, suiteA.id(), "numou.analytics", "1.2.0");
+        operations.createIfAbsent(operationA).toCompletableFuture().join();
+
+        assertEquals(operationA, operations.find(TENANT_A, operationA.id()).toCompletableFuture().join().orElseThrow());
+        assertTrue(operations.find(TENANT_B, operationA.id()).toCompletableFuture().join().isEmpty());
+    }
+
     private static SuiteActivationOperation operation(TenantId tenant, SuiteInstanceId suiteId,
             String applicationId, String version) {
         return SuiteActivationOperation.start(UUID.randomUUID(), tenant, suiteId,
