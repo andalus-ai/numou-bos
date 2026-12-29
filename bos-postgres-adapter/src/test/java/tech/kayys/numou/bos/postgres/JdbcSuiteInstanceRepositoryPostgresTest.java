@@ -62,7 +62,9 @@ class JdbcSuiteInstanceRepositoryPostgresTest {
     void duplicateCreationIsAConflictAndDoesNotOverwriteExistingAggregate() {
         SuiteInstance instance = draft(TENANT_A);
         repository.create(instance).toCompletableFuture().join();
-        assertThrows(RuntimeException.class, () -> repository.create(instance).toCompletableFuture().join());
+        java.util.concurrent.CompletionException conflict = assertThrows(java.util.concurrent.CompletionException.class,
+                () -> repository.create(instance).toCompletableFuture().join());
+        assertInstanceOf(PersistenceConflictException.class, conflict.getCause());
         assertEquals(instance.revision(), repository.find(TENANT_A, instance.id()).toCompletableFuture()
                 .join().orElseThrow().revision());
     }
