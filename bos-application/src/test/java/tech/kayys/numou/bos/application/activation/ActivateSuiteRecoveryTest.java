@@ -70,6 +70,7 @@ class ActivateSuiteRecoveryTest {
 
     private static ActivateSuiteService service(SuiteInstance instance, MemoryOperationRepository operations,
             AtomicInteger coreRequests, AtomicInteger enabledChecks, boolean enabled) {
+        currentInstanceId = instance.id();
         SuiteInstanceRepository instances = new SuiteInstanceRepository() {
             @Override public CompletableFuture<Optional<SuiteInstance>> find(TenantId tenant, SuiteInstanceId id) {
                 return CompletableFuture.completedFuture(
