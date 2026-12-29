@@ -122,6 +122,43 @@ public final class JdbcSuiteLifecycleRepository implements SuiteLifecycleReposit
     }
 
     @Override
+    public CompletionStage<SuiteInstance> create(SuiteInstance instance) {
+        Objects.requireNonNull(instance, "instance");
+        if (instance.status() != SuiteLifecycleStatus.DRAFT || instance.revision() != 1
+                || !instance.installations().isEmpty()) {
+            return CompletableFuture.failedFuture(new IllegalArgumentException(
+                    "A new suite instance must be a revision-1 DRAFT without Core installation references"));
+        }
+        try {
+            SuiteInstance created = transactions.execute(instance.tenantId(), connection -> {
+                try (PreparedStatement statement = connection.prepareStatement("""
+                        INSERT INTO bos_suite_instances
+                          (suite_id, suite_version, lifecycle_status, revision, selection_revision,
+                           selection_captured_at, configuration_revision, configuration_schema_ref,
+                           configuration_content_digest, configuration_external_ref, configuration_created_at,
+                           updated_at, id, tenant_id, created_at)
+                        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                        """)) {
+                    bindAggregate(statement, instance);
+                    statement.setObject(13, instance.id().value());
+                    statement.setObject(14, instance.tenantId().value());
+                    statement.setTimestamp(15, Timestamp.from(instance.createdAt()));
+                    statement.executeUpdate();
+                }
+                replaceChildren(connection, instance);
+                return instance;
+            });
+            return CompletableFuture.completedFuture(created);
+        } catch (RuntimeException failure) {
+            if (isUniqueViolation(failure)) {
+                return CompletableFuture.failedFuture(
+                        new PersistenceConflictException("Suite instance already exists for this tenant and identifier"));
+            }
+            return CompletableFuture.failedFuture(failure);
+        }
+    }
+
+    @Override
     public CompletionStage<Optional<SuiteInstance>> find(TenantId tenantId, SuiteInstanceId id) {
         try {
             return CompletableFuture.completedFuture(transactions.execute(tenantId,
