@@ -216,16 +216,16 @@ class JdbcSuiteActivationOperationPostgresTest {
 
     @Test
     void recoverableDiscoveryIsTenantScopedBoundedOrderedAndExcludesTerminalOperations() {
-        SuiteActivationOperation requested = operationForTenant(TENANT_A);
+        SuiteActivationOperation requested = operationForTenant(TENANT_A, NOW);
         operations.createIfAbsent(requested).toCompletableFuture().join();
 
-        SuiteActivationOperation installing = operationForTenant(TENANT_A);
+        SuiteActivationOperation installing = operationForTenant(TENANT_A, NOW.plusSeconds(1));
         operations.createIfAbsent(installing).toCompletableFuture().join();
         installing = installing.recordInstallation(
                 new CoreInstallationReference("numou.analytics", "core-install-discovery-1"), NOW.plusSeconds(1));
         operations.save(installing, 1).toCompletableFuture().join();
 
-        SuiteActivationOperation waiting = operationForTenant(TENANT_A);
+        SuiteActivationOperation waiting = operationForTenant(TENANT_A, NOW.plusSeconds(2));
         operations.createIfAbsent(waiting).toCompletableFuture().join();
         waiting = waiting.recordInstallation(
                 new CoreInstallationReference("numou.analytics", "core-install-discovery-2"), NOW.plusSeconds(2));
@@ -233,7 +233,7 @@ class JdbcSuiteActivationOperationPostgresTest {
         waiting = waiting.waitingForEnablement(NOW.plusSeconds(3));
         operations.save(waiting, 2).toCompletableFuture().join();
 
-        SuiteActivationOperation active = operationForTenant(TENANT_A);
+        SuiteActivationOperation active = operationForTenant(TENANT_A, NOW.plusSeconds(4));
         operations.createIfAbsent(active).toCompletableFuture().join();
         active = active.recordInstallation(
                 new CoreInstallationReference("numou.analytics", "core-install-discovery-3"), NOW.plusSeconds(4));
@@ -241,7 +241,7 @@ class JdbcSuiteActivationOperationPostgresTest {
         active = active.activate(NOW.plusSeconds(5));
         operations.save(active, 2).toCompletableFuture().join();
 
-        SuiteActivationOperation failed = operationForTenant(TENANT_A);
+        SuiteActivationOperation failed = operationForTenant(TENANT_A, NOW.plusSeconds(6));
         operations.createIfAbsent(failed).toCompletableFuture().join();
         failed = failed.fail("TEST_FAILURE", NOW.plusSeconds(6));
         operations.save(failed, 1).toCompletableFuture().join();
@@ -341,6 +341,13 @@ class JdbcSuiteActivationOperationPostgresTest {
         var renewed = operations.renewClaim(TENANT_A, operation.id(), "operator-a", token,
                 at.plusSeconds(1), at.plusSeconds(40)).toCompletableFuture().join().orElseThrow();
         assertEquals(at.plusSeconds(40), renewed.leaseUntil());
+    }
+
+    private static SuiteActivationOperation operationForTenant(TenantId tenant, Instant createdAt) {
+        SuiteInstance suite = createSuite(tenant);
+        return SuiteActivationOperation.start(UUID.randomUUID(), tenant, suite.id(),
+                UUID.randomUUID().toString().replace("-", "").repeat(2), "saas",
+                List.of(new ResolvedSuiteApplication("numou.analytics", "1.2.0")), createdAt);
     }
 
     private static SuiteActivationOperation operationForTenant(TenantId tenant) {
