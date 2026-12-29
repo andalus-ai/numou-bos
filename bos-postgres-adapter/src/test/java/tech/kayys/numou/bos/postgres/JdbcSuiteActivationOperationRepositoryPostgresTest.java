@@ -1,0 +1,229 @@
+package tech.kayys.numou.bos.postgres;
+
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.postgresql.ds.PGSimpleDataSource;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import tech.kayys.numou.bos.domain.identity.PublisherId;
+import tech.kayys.numou.bos.domain.identity.SuiteId;
+import tech.kayys.numou.bos.domain.identity.SuiteInstanceId;
+import tech.kayys.numou.bos.domain.model.*;
+import tech.kayys.numou.foundation.domain.tenant.TenantId;
+
+import java.sql.Connection;
+import java.sql.ResultSet;
+import java.sql.Statement;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CompletionException;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+@Testcontainers
+class JdbcSuiteActivationOperationPostgresTest {
+    private static final Instant NOW = Instant.parse("2026-12-01T00:00:00Z");
+    private static final TenantId TENANT_A = TenantId.of(UUID.fromString("c0b1c2d3-e4f5-4678-9012-3456789abcde"));
+    private static final TenantId TENANT_B = TenantId.of(UUID.fromString("d0b1c2d3-e4f5-4678-9012-3456789abcde"));
+
+    @Container
+    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+
+    static PGSimpleDataSource dataSource;
+    static JdbcSuiteInstanceRepository instances;
+    static JdbcSuiteActivationOperationRepository operations;
+
+    @BeforeAll
+    static void initializeDatabase() {
+        dataSource = new PGSimpleDataSource();
+        dataSource.setURL(POSTGRES.getJdbcUrl());
+        dataSource.setUser(POSTGRES.getUsername());
+        dataSource.setPassword(POSTGRES.getPassword());
+        new BosPostgresMigrationRunner(dataSource).migrate();
+        JdbcTenantTransactionRunner transactions = new JdbcTenantTransactionRunner(dataSource);
+        instances = new JdbcSuiteInstanceRepository(transactions);
+        operations = new JdbcSuiteActivationOperationRepository(transactions);
+    }
+
+    @Test
+    void concurrentCreateWithSameIdempotencyKeyReturnsOneDurableOperation() throws Exception {
+        SuiteInstance suite = createSuite(TENANT_A);
+        SuiteActivationOperation first = operation(TENANT_A, suite.id(), "numou.analytics", "1.2.0");
+        SuiteActivationOperation competing = new SuiteActivationOperation(UUID.randomUUID(), TENANT_A,
+                suite.id(), first.idempotencyKeyHash(), first.hostProfile(), first.status(), first.revision(),
+                first.packages(), List.of(), null, NOW, NOW);
+
+        var executor = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            var a = executor.submit(() -> operations.createIfAbsent(first).toCompletableFuture().join());
+            var b = executor.submit(() -> operations.createIfAbsent(competing).toCompletableFuture().join());
+            var left = a.get();
+            var right = b.get();
+            assertTrue(left.created() ^ right.created());
+            assertEquals(left.operation(), right.operation());
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void idempotencyReplayRejectsDifferentResolvedPackageSnapshot() {
+        SuiteInstance suite = createSuite(TENANT_A);
+        SuiteActivationOperation first = operation(TENANT_A, suite.id(), "numou.analytics", "1.2.0");
+        operations.createIfAbsent(first).toCompletableFuture().join();
+
+        SuiteActivationOperation changed = new SuiteActivationOperation(UUID.randomUUID(), TENANT_A,
+                suite.id(), first.idempotencyKeyHash(), first.hostProfile(), first.status(), first.revision(),
+                List.of(new ResolvedSuiteApplication("numou.analytics", "1.2.1")), List.of(), null, NOW, NOW);
+        assertInstanceOf(PersistenceConflictException.class,
+                assertThrows(CompletionException.class,
+                        () -> operations.createIfAbsent(changed).toCompletableFuture().join()).getCause());
+    }
+
+    @Test
+    void packageSnapshotInsertFailureRollsBackOperationCreation() throws Exception {
+        SuiteInstance suite = createSuite(TENANT_A);
+        SuiteActivationOperation operation = operation(TENANT_A, suite.id(), "numou.analytics", "1.2.0");
+        installTrigger("""
+                CREATE OR REPLACE FUNCTION bos_test_reject_activation_package()
+                RETURNS trigger LANGUAGE plpgsql AS '
+                BEGIN
+                  RAISE EXCEPTION ''injected activation package failure'';
+                END;
+                '
+                """, """
+                CREATE TRIGGER bos_test_reject_activation_package
+                BEFORE INSERT ON bos_suite_activation_packages
+                FOR EACH ROW EXECUTE FUNCTION bos_test_reject_activation_package()
+                """);
+        try {
+            assertThrows(CompletionException.class,
+                    () -> operations.createIfAbsent(operation).toCompletableFuture().join());
+            assertEquals(0, count("SELECT count(*) FROM bos_suite_activation_operations WHERE id = '" +
+                    operation.id() + "'"));
+        } finally {
+            dropTrigger("bos_suite_activation_packages", "bos_test_reject_activation_package");
+        }
+    }
+
+    @Test
+    void installationReferencesAndOperationRevisionCommitAtomically() throws Exception {
+        SuiteInstance suite = createSuite(TENANT_A);
+        SuiteActivationOperation started = operation(TENANT_A, suite.id(), "numou.analytics", "1.2.0");
+        operations.createIfAbsent(started).toCompletableFuture().join();
+        SuiteActivationOperation next = started.recordInstallation(
+                new CoreInstallationReference("numou.analytics", "core-install-42"), NOW.plusSeconds(1));
+
+        installTrigger("""
+                CREATE OR REPLACE FUNCTION bos_test_reject_activation_reference()
+                RETURNS trigger LANGUAGE plpgsql AS '
+                BEGIN
+                  RAISE EXCEPTION ''injected installation reference failure'';
+                END;
+                '
+                """, """
+                CREATE TRIGGER bos_test_reject_activation_reference
+                BEFORE INSERT ON bos_suite_activation_installation_references
+                FOR EACH ROW EXECUTE FUNCTION bos_test_reject_activation_reference()
+                """);
+        try {
+            assertThrows(CompletionException.class,
+                    () -> operations.save(next, started.revision()).toCompletableFuture().join());
+            SuiteActivationOperation replay = operations.createIfAbsent(started).toCompletableFuture()
+                    .join().operation();
+            assertEquals(started.revision(), replay.revision());
+            assertTrue(replay.installations().isEmpty());
+            assertEquals(0, count("SELECT count(*) FROM bos_suite_activation_installation_references WHERE operation_id = '" +
+                    started.id() + "'"));
+        } finally {
+            dropTrigger("bos_suite_activation_installation_references", "bos_test_reject_activation_reference");
+        }
+
+        operations.save(next, started.revision()).toCompletableFuture().join();
+        SuiteActivationOperation persisted = operations.createIfAbsent(started).toCompletableFuture()
+                .join().operation();
+        assertEquals(next.revision(), persisted.revision());
+        assertEquals(next.installations(), persisted.installations());
+    }
+
+    @Test
+    void staleOperationWriterIsRejectedWithoutChangingPersistedSnapshot() {
+        SuiteInstance suite = createSuite(TENANT_A);
+        SuiteActivationOperation started = operation(TENANT_A, suite.id(), "numou.analytics", "1.2.0");
+        operations.createIfAbsent(started).toCompletableFuture().join();
+        SuiteActivationOperation next = started.recordInstallation(
+                new CoreInstallationReference("numou.analytics", "core-install-43"), NOW.plusSeconds(1));
+        operations.save(next, started.revision()).toCompletableFuture().join();
+
+        assertInstanceOf(PersistenceConflictException.class,
+                assertThrows(CompletionException.class,
+                        () -> operations.save(next, started.revision()).toCompletableFuture().join()).getCause());
+        SuiteActivationOperation persisted = operations.createIfAbsent(started).toCompletableFuture()
+                .join().operation();
+        assertEquals(next.revision(), persisted.revision());
+        assertEquals(next.installations(), persisted.installations());
+    }
+
+    @Test
+    void identicalIdempotencyKeysAreIsolatedByTenant() {
+        SuiteInstance tenantASuite = createSuite(TENANT_A);
+        SuiteInstance tenantBSuite = createSuite(TENANT_B);
+        SuiteActivationOperation tenantAOperation = operation(TENANT_A, tenantASuite.id(), "numou.analytics", "1.2.0");
+        SuiteActivationOperation tenantBOperation = new SuiteActivationOperation(UUID.randomUUID(), TENANT_B,
+                tenantBSuite.id(), tenantAOperation.idempotencyKeyHash(), tenantAOperation.hostProfile(),
+                tenantAOperation.status(), tenantAOperation.revision(), tenantAOperation.packages(),
+                List.of(), null, NOW, NOW);
+
+        assertTrue(operations.createIfAbsent(tenantAOperation).toCompletableFuture().join().created());
+        assertTrue(operations.createIfAbsent(tenantBOperation).toCompletableFuture().join().created());
+        assertEquals(TENANT_B, operations.createIfAbsent(tenantBOperation).toCompletableFuture()
+                .join().operation().tenantId());
+    }
+
+    private static SuiteActivationOperation operation(TenantId tenant, SuiteInstanceId suiteId,
+            String applicationId, String version) {
+        return SuiteActivationOperation.start(UUID.randomUUID(), tenant, suiteId,
+                UUID.randomUUID().toString().replace("-", "").repeat(2), "saas", 
+                List.of(new ResolvedSuiteApplication(applicationId, version)), NOW);
+    }
+
+    private static SuiteInstance createSuite(TenantId tenant) {
+        SuiteId suiteId = SuiteId.generate();
+        SuiteDefinition definition = new SuiteDefinition(suiteId, SuiteVersion.of("1.0.0"),
+                PublisherId.of("andalus.ai"), "Retail", "Retail suite",
+                List.of(new SuiteApplicationReference("numou.commerce", "^1.0.0")),
+                List.of(new SuiteApplicationReference("numou.analytics", "^1.0.0")),
+                "retail-config/v1", SuiteDefinitionStatus.PUBLISHED, NOW, NOW);
+        SuiteSelectionSnapshot selection = SuiteSelectionSnapshot.fromDefinition(
+                definition, List.of("numou.analytics"), NOW);
+        SuiteConfigurationRevision configuration = new SuiteConfigurationRevision(
+                1, "retail-config/v1", "sha256:abc", "config://tenant/retail/1", NOW);
+        SuiteInstance suite = SuiteInstance.draft(tenant, SuiteInstanceId.generate(), suiteId,
+                SuiteVersion.of("1.0.0"), selection, configuration, NOW);
+        return instances.create(suite).toCompletableFuture().join();
+    }
+
+    private static void installTrigger(String functionSql, String triggerSql) throws Exception {
+        try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
+            statement.execute(functionSql);
+            statement.execute(triggerSql);
+        }
+    }
+
+    private static void dropTrigger(String table, String trigger) throws Exception {
+        try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
+            statement.execute("DROP TRIGGER IF EXISTS " + trigger + " ON " + table);
+            statement.execute("DROP FUNCTION IF EXISTS " + trigger + "()");
+        }
+    }
+
+    private static long count(String sql) throws Exception {
+        try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement();
+             ResultSet rows = statement.executeQuery(sql)) {
+            assertTrue(rows.next());
+            return rows.getLong(1);
+        }
+    }
+}
