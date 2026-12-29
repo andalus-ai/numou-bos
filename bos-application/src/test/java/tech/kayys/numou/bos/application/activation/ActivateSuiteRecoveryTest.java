@@ -1,0 +1,155 @@
+package tech.kayys.numou.bos.application.activation;
+
+import org.junit.jupiter.api.Test;
+import tech.kayys.numou.bos.domain.identity.SuiteId;
+import tech.kayys.numou.bos.domain.identity.SuiteInstanceId;
+import tech.kayys.numou.bos.domain.model.*;
+import tech.kayys.numou.foundation.domain.tenant.TenantId;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class ActivateSuiteRecoveryTest {
+    private static final Instant NOW = Instant.parse("2026-12-29T10:00:00Z");
+    private static final TenantId TENANT = TenantId.of(UUID.fromString("c0b1c2d3-e4f5-4678-9012-3456789abcde"));
+    private static final String APPLICATION = "numou.analytics";
+    private static final String VERSION = "1.2.0";
+    private static final String IDEMPOTENCY_KEY = "activation-recovery-test-key";
+
+    @Test
+    void activeSuiteReplayRepairsOperationReferenceAndDoesNotRequestInstallationAgain() {
+        CoreInstallationReference reference = new CoreInstallationReference(APPLICATION, "core-install-42");
+        SuiteInstance active = activeSuite(reference);
+        MemoryOperationRepository operations = new MemoryOperationRepository();
+        AtomicInteger coreRequests = new AtomicInteger();
+        AtomicInteger enabledChecks = new AtomicInteger();
+
+        ActivateSuiteService service = service(active, operations, coreRequests, enabledChecks, true);
+        SuiteActivationResult result = service.activate(command()).toCompletableFuture().join();
+
+        assertEquals(SuiteActivationResult.Outcome.REPLAYED, result.outcome());
+        assertEquals(SuiteLifecycleStatus.ACTIVE, result.instance().status());
+        assertEquals(SuiteActivationOperationStatus.ACTIVE, result.operation().status());
+        assertEquals(List.of(reference), result.operation().installations());
+        assertEquals(0, coreRequests.get(), "replay must not issue a duplicate Core installation request");
+        assertEquals(1, enabledChecks.get(), "Core remains authoritative for enabled state");
+    }
+
+    @Test
+    void activeSuiteReplayFailsClosedWhenCoreReportsInstallationDisabled() {
+        CoreInstallationReference reference = new CoreInstallationReference(APPLICATION, "core-install-43");
+        SuiteInstance active = activeSuite(reference);
+        MemoryOperationRepository operations = new MemoryOperationRepository();
+        AtomicInteger coreRequests = new AtomicInteger();
+        AtomicInteger enabledChecks = new AtomicInteger();
+
+        ActivateSuiteService service = service(active, operations, coreRequests, enabledChecks, false);
+        CompletionException failure = assertThrows(CompletionException.class,
+                () -> service.activate(command()).toCompletableFuture().join());
+
+        assertInstanceOf(IllegalStateException.class, failure.getCause());
+        assertEquals(0, coreRequests.get());
+        assertEquals(1, enabledChecks.get());
+        SuiteActivationOperation persisted = operations.operation;
+        assertEquals(SuiteActivationOperationStatus.INSTALLING, persisted.status());
+        assertEquals(List.of(reference), persisted.installations());
+        assertNotEquals(SuiteActivationOperationStatus.ACTIVE, persisted.status());
+    }
+
+    private static ActivateSuiteService service(SuiteInstance instance, MemoryOperationRepository operations,
+            AtomicInteger coreRequests, AtomicInteger enabledChecks, boolean enabled) {
+        SuiteInstanceRepository instances = new SuiteInstanceRepository() {
+            @Override public CompletableFuture<Optional<SuiteInstance>> find(TenantId tenant, SuiteInstanceId id) {
+                return CompletableFuture.completedFuture(
+                        tenant.equals(TENANT) && id.equals(instance.id()) ? Optional.of(instance) : Optional.empty());
+            }
+            @Override public CompletableFuture<SuiteInstance> create(SuiteInstance value) {
+                return CompletableFuture.failedFuture(new UnsupportedOperationException());
+            }
+            @Override public CompletableFuture<SuiteInstance> save(SuiteInstance value, long expectedRevision) {
+                return CompletableFuture.failedFuture(new AssertionError("ACTIVE replay must not rewrite suite projection"));
+            }
+        };
+        CoreApplicationInstallationPort core = new CoreApplicationInstallationPort() {
+            @Override public CompletableFuture<CoreInstallationReference> request(TenantId tenant,
+                    ResolvedSuiteApplication application, String idempotencyKey) {
+                coreRequests.incrementAndGet();
+                return CompletableFuture.completedFuture(new CoreInstallationReference(
+                        application.applicationId(), "unexpected-duplicate"));
+            }
+            @Override public CompletableFuture<Boolean> allEnabled(TenantId tenant,
+                    List<CoreInstallationReference> references) {
+                enabledChecks.incrementAndGet();
+                assertEquals(TENANT, tenant);
+                assertEquals(instance.installations(), references);
+                return CompletableFuture.completedFuture(enabled);
+            }
+        };
+        return new ActivateSuiteService(
+                () -> new SuiteActivationActor(TENANT, "actor-1", "correlation-1"),
+                instances,
+                operations,
+                (actor, suite) -> CompletableFuture.completedFuture(null),
+                (actor, suite) -> CompletableFuture.completedFuture(null),
+                suite -> CompletableFuture.completedFuture(null),
+                (tenant, host, selected) -> CompletableFuture.completedFuture(
+                        List.of(new ResolvedSuiteApplication(APPLICATION, VERSION))),
+                core,
+                Clock.fixed(NOW, ZoneOffset.UTC));
+    }
+
+    private static SuiteInstance activeSuite(CoreInstallationReference reference) {
+        SuiteApplicationReference app = new SuiteApplicationReference(APPLICATION, "^1.0.0");
+        SuiteSelectionSnapshot selection = new SuiteSelectionSnapshot(1,
+                List.of(new SelectedSuiteApplication(app, true)), NOW);
+        SuiteConfigurationRevision configuration = new SuiteConfigurationRevision(
+                1, "suite-config/v1", "sha256:abc", "config://tenant/suite/1", NOW);
+        return new SuiteInstance(TENANT, SuiteInstanceId.generate(), SuiteId.generate(),
+                SuiteVersion.of("1.0.0"), SuiteLifecycleStatus.ACTIVE, 2, selection, configuration,
+                List.of(reference), NOW, NOW.plusSeconds(1));
+    }
+
+    private static ActivateSuiteCommand command() {
+        return new ActivateSuiteCommand(currentInstanceId, "saas", IDEMPOTENCY_KEY);
+    }
+
+    private static SuiteInstanceId currentInstanceId;
+
+    private static final class MemoryOperationRepository implements SuiteActivationOperationRepository {
+        private SuiteActivationOperation operation;
+
+        @Override
+        public CompletableFuture<CreateResult> createIfAbsent(SuiteActivationOperation candidate) {
+            if (operation == null) {
+                operation = candidate;
+                return CompletableFuture.completedFuture(new CreateResult(true, operation));
+            }
+            if (!operation.packages().equals(candidate.packages())
+                    || !operation.suiteInstanceId().equals(candidate.suiteInstanceId()))
+                return CompletableFuture.failedFuture(new IllegalStateException("idempotency conflict"));
+            return CompletableFuture.completedFuture(new CreateResult(false, operation));
+        }
+
+        @Override
+        public CompletableFuture<SuiteActivationOperation> save(SuiteActivationOperation candidate,
+                long expectedRevision) {
+            if (operation == null || operation.revision() != expectedRevision
+                    || candidate.revision() != expectedRevision + 1)
+                return CompletableFuture.failedFuture(new IllegalStateException("revision conflict"));
+            operation = candidate;
+            return CompletableFuture.completedFuture(operation);
+        }
+    }
+}
