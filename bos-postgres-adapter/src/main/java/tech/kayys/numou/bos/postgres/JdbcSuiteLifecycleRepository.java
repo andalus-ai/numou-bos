@@ -30,7 +30,11 @@ public final class JdbcSuiteLifecycleRepository implements SuiteLifecycleReposit
         try {
             Optional<SuiteLifecycleSaveResult> result = transactions.execute(tenantId, connection -> {
                 try (PreparedStatement statement = connection.prepareStatement("""
-                        SELECT suite_instance_id, command_fingerprint FROM bos_suite_lifecycle_audit
+                        SELECT suite_instance_id, command_fingerprint, result_revision, result_status,
+                               result_updated_at, result_configuration_revision,
+                               result_configuration_schema_ref, result_configuration_content_digest,
+                               result_configuration_external_ref, result_configuration_created_at
+                        FROM bos_suite_lifecycle_audit
                         WHERE tenant_id=? AND command_id=?
                         """)) {
                     statement.setObject(1, tenantId.value());
@@ -43,10 +47,22 @@ public final class JdbcSuiteLifecycleRepository implements SuiteLifecycleReposit
                         }
                         SuiteInstanceId instanceId = SuiteInstanceId.of(
                                 row.getObject("suite_instance_id", UUID.class));
-                        SuiteInstance instance = load(connection, tenantId, instanceId)
+                        SuiteInstance current = load(connection, tenantId, instanceId)
                                 .orElseThrow(() -> new PersistenceConflictException(
                                         "Lifecycle audit references a missing suite instance"));
-                        return Optional.of(new SuiteLifecycleSaveResult(instance, true));
+                        SuiteConfigurationRevision configuration = new SuiteConfigurationRevision(
+                                row.getLong("result_configuration_revision"),
+                                row.getString("result_configuration_schema_ref"),
+                                row.getString("result_configuration_content_digest"),
+                                row.getString("result_configuration_external_ref"),
+                                row.getTimestamp("result_configuration_created_at").toInstant());
+                        SuiteInstance originalResult = new SuiteInstance(current.tenantId(), current.id(),
+                                current.suiteId(), current.suiteVersion(),
+                                SuiteLifecycleStatus.valueOf(row.getString("result_status")),
+                                row.getLong("result_revision"), current.selection(), configuration,
+                                current.installations(), current.createdAt(),
+                                row.getTimestamp("result_updated_at").toInstant());
+                        return Optional.of(new SuiteLifecycleSaveResult(originalResult, true));
                     }
                 }
             });
@@ -87,7 +103,7 @@ public final class JdbcSuiteLifecycleRepository implements SuiteLifecycleReposit
                     }
                 }
                 replaceChildren(connection, instance);
-                insertAudit(connection, auditRecord);
+                insertAudit(connection, auditRecord, instance);
                 return new SuiteLifecycleSaveResult(instance, false);
             });
             return CompletableFuture.completedFuture(result);
@@ -253,13 +269,16 @@ public final class JdbcSuiteLifecycleRepository implements SuiteLifecycleReposit
         }
     }
 
-    private static void insertAudit(Connection connection, SuiteLifecycleAuditRecord audit) throws SQLException {
+    private static void insertAudit(Connection connection, SuiteLifecycleAuditRecord audit, SuiteInstance result) throws SQLException {
         try (PreparedStatement statement = connection.prepareStatement("""
                 INSERT INTO bos_suite_lifecycle_audit
                 (tenant_id, command_id, suite_instance_id, actor_id, correlation_id, action,
                  command_fingerprint, from_revision, to_revision, from_status, to_status,
-                 configuration_revision, occurred_at)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+                 configuration_revision, occurred_at, result_revision, result_status,
+                 result_updated_at, result_configuration_revision, result_configuration_schema_ref,
+                 result_configuration_content_digest, result_configuration_external_ref,
+                 result_configuration_created_at)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 """)) {
             statement.setObject(1, audit.tenantId().value());
             statement.setObject(2, audit.commandId());
@@ -274,6 +293,14 @@ public final class JdbcSuiteLifecycleRepository implements SuiteLifecycleReposit
             statement.setString(11, audit.toStatus().name());
             statement.setLong(12, audit.configurationRevision());
             statement.setTimestamp(13, Timestamp.from(audit.occurredAt()));
+            statement.setLong(14, result.revision());
+            statement.setString(15, result.status().name());
+            statement.setTimestamp(16, Timestamp.from(result.updatedAt()));
+            statement.setLong(17, result.configuration().revision());
+            statement.setString(18, result.configuration().schemaRef());
+            statement.setString(19, result.configuration().contentDigest());
+            statement.setString(20, result.configuration().externalReference());
+            statement.setTimestamp(21, Timestamp.from(result.configuration().createdAt()));
             statement.executeUpdate();
         }
     }
