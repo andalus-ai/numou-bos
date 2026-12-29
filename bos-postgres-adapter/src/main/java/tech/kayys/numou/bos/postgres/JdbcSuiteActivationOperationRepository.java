@@ -13,6 +13,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -102,6 +103,44 @@ public final class JdbcSuiteActivationOperationRepository implements SuiteActiva
         try {
             Optional<SuiteActivationOperation> found = transactions.execute(tenantId,
                     connection -> load(connection, tenantId, operationId));
+            return CompletableFuture.completedFuture(found);
+        } catch (RuntimeException failure) {
+            return CompletableFuture.failedFuture(failure);
+        }
+    }
+
+    @Override
+    public CompletionStage<List<SuiteActivationOperation>> findRecoverable(
+            TenantId tenantId, Instant updatedBefore, int limit) {
+        Objects.requireNonNull(tenantId, "tenantId");
+        Objects.requireNonNull(updatedBefore, "updatedBefore");
+        if (limit < 1 || limit > 200)
+            throw new IllegalArgumentException("recovery discovery limit must be between 1 and 200");
+        try {
+            List<SuiteActivationOperation> found = transactions.execute(tenantId, connection -> {
+                List<UUID> ids = new ArrayList<>();
+                try (PreparedStatement statement = connection.prepareStatement("""
+                        SELECT id
+                        FROM bos_suite_activation_operations
+                        WHERE tenant_id=?
+                          AND operation_status IN ('REQUESTED','INSTALLING','WAITING_FOR_ENABLEMENT')
+                          AND updated_at < ?
+                        ORDER BY updated_at ASC, created_at ASC, id ASC
+                        LIMIT ?
+                        """)) {
+                    statement.setObject(1, tenantId.value());
+                    statement.setTimestamp(2, Timestamp.from(updatedBefore));
+                    statement.setInt(3, limit);
+                    try (ResultSet rows = statement.executeQuery()) {
+                        while (rows.next()) ids.add(rows.getObject(1, UUID.class));
+                    }
+                }
+                List<SuiteActivationOperation> operations = new ArrayList<>(ids.size());
+                for (UUID id : ids) {
+                    load(connection, tenantId, id).ifPresent(operations::add);
+                }
+                return List.copyOf(operations);
+            });
             return CompletableFuture.completedFuture(found);
         } catch (RuntimeException failure) {
             return CompletableFuture.failedFuture(failure);
