@@ -78,12 +78,13 @@ public final class ActivateSuiteService {
         Instant now = clock.instant();
         String keyHash = sha256(command.idempotencyKey());
         SuiteActivationOperation candidate = SuiteActivationOperation.start(UUID.randomUUID(), actor.tenantId(),
-                initial.id(), keyHash, selected, now);
+                initial.id(), keyHash, command.hostProfile(), selected, now);
         return operations.createIfAbsent(candidate).thenCompose(created -> {
             SuiteActivationOperation operation = created.operation();
             if (!operation.tenantId().equals(actor.tenantId())
                     || !operation.suiteInstanceId().equals(initial.id())
-                    || !operation.idempotencyKeyHash().equals(keyHash))
+                    || !operation.idempotencyKeyHash().equals(keyHash)
+                    || !operation.hostProfile().equals(command.hostProfile()))
                 return CompletableFuture.failedFuture(new IllegalStateException("idempotency key belongs to another activation"));
             if (operation.status() == SuiteActivationOperationStatus.ACTIVE)
                 return CompletableFuture.completedFuture(new SuiteActivationResult(
