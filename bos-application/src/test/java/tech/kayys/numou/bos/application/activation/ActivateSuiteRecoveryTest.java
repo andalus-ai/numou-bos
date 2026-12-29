@@ -68,6 +68,29 @@ class ActivateSuiteRecoveryTest {
         assertNotEquals(SuiteActivationOperationStatus.ACTIVE, persisted.status());
     }
 
+    @Test
+    void explicitRecoveryUsesOperationIdAndRepairsActiveSuiteWithoutResolvingPackages() throws Exception {
+        CoreInstallationReference reference = new CoreInstallationReference(APPLICATION, "core-install-44");
+        SuiteInstance active = activeSuite(reference);
+        MemoryOperationRepository operations = new MemoryOperationRepository();
+        operations.operation = SuiteActivationOperation.start(UUID.randomUUID(), TENANT, active.id(),
+                HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                        .digest(IDEMPOTENCY_KEY.getBytes(StandardCharsets.UTF_8))),
+                "saas", List.of(new ResolvedSuiteApplication(APPLICATION, VERSION)), NOW);
+        AtomicInteger coreRequests = new AtomicInteger();
+        AtomicInteger enabledChecks = new AtomicInteger();
+
+        ActivateSuiteService service = service(active, operations, coreRequests, enabledChecks, true);
+        SuiteActivationResult result = service.recover(new RecoverSuiteActivationCommand(
+                operations.operation.id())).toCompletableFuture().join();
+
+        assertEquals(SuiteActivationResult.Outcome.REPLAYED, result.outcome());
+        assertEquals(SuiteActivationOperationStatus.ACTIVE, result.operation().status());
+        assertEquals(List.of(reference), result.operation().installations());
+        assertEquals(0, coreRequests.get());
+        assertEquals(1, enabledChecks.get());
+    }
+
     private static ActivateSuiteService service(SuiteInstance instance, MemoryOperationRepository operations,
             AtomicInteger coreRequests, AtomicInteger enabledChecks, boolean enabled) {
         currentInstanceId = instance.id();
