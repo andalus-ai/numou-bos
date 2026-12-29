@@ -22,7 +22,7 @@ BOSS is not itself an ERP domain and must not absorb Finance, Commerce, Workforc
 
 ## 2. Critical distinction: Core Application Platform vs BOSS
 
-Numou Core already documents an Application Platform with M1–M8 design/implementation increments. BOSS must consume and extend that platform through contracts; it must not recreate it.
+Numou Core contains an optional Application Platform reactor with domain, application and PostgreSQL adapter modules. The B0 source audit is recorded in [Core Application Platform Integration Audit](CORE-APPLICATION-PLATFORM-INTEGRATION-AUDIT.md). BOSS must consume this platform through public contracts; it must not recreate it. The source is substantial but not yet an accepted production dependency: the audit records a PostgreSQL configuration adapter compile blocker, incomplete focused CI evidence and an optional reactor that is not part of the default Core aggregator.
 
 | Responsibility | Canonical owner |
 |---|---|
@@ -43,7 +43,7 @@ Numou Core already documents an Application Platform with M1–M8 design/impleme
 | Domain invariants and business records | Owning business capabilities |
 | Visual components and responsive UI | Alhambra and product application |
 
-The M1–M8 documents in Numou Core are not proof that every milestone is merged or production-ready. Before integration, inspect current source, branch/PR status, tests and published contracts. Treat Core's documented ownership as the boundary, and verify implementation maturity separately.
+Use the audit's source and verification findings as the current BOSS integration baseline. Recheck Core source, focused CI, artifact publication and host wiring before consuming it in a production deployment. Core ownership does not imply that every optional module is enabled or production-ready.
 
 ## 3. Core BOSS concepts
 
