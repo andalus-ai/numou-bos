@@ -234,6 +234,7 @@ public final class JdbcSuiteActivationOperationRepository implements SuiteActiva
                 || !current.idempotencyKeyHash().equals(candidate.idempotencyKeyHash())
                 || !current.hostProfile().equals(candidate.hostProfile())
                 || !current.packages().equals(candidate.packages())
+                || !candidate.installations().containsAll(current.installations())
                 || candidate.revision() != expectedNextRevision(current.revision())
                 || candidate.createdAt().compareTo(current.createdAt()) != 0
                 || candidate.updatedAt().isBefore(current.updatedAt())) {
