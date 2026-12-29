@@ -14,7 +14,7 @@ Numou BOSS is not an ERP domain, a second application platform, or a container f
 - **Numou Tenancy, Identity and Security** remain authoritative for tenant, identity and authorization concerns.
 - **Alhambra** provides the UI/design-system implementation; BOSS does not own a parallel UI framework.
 
-See [BOSS Architecture Foundation](docs/architecture/BOS-FOUNDATION.md), [Capability Composition Contract](docs/architecture/BOS-CAPABILITY-COMPOSITION.md), and the [Core Application Platform Integration Audit](docs/architecture/CORE-APPLICATION-PLATFORM-INTEGRATION-AUDIT.md).
+See [BOSS Architecture Foundation](docs/architecture/BOS-FOUNDATION.md), [Capability Composition Contract](docs/architecture/BOS-CAPABILITY-COMPOSITION.md), [Core Application Platform Integration Audit](docs/architecture/CORE-APPLICATION-PLATFORM-INTEGRATION-AUDIT.md), and [Suite Domain Model](docs/architecture/BOS-SUITE-DOMAIN-MODEL.md).
 
 ## Start here
 
@@ -22,10 +22,11 @@ See [BOSS Architecture Foundation](docs/architecture/BOS-FOUNDATION.md), [Capabi
 2. [Architecture foundation and ownership](docs/architecture/BOS-FOUNDATION.md)
 3. [Capability composition contract](docs/architecture/BOS-CAPABILITY-COMPOSITION.md)
 4. [Core Application Platform integration audit](docs/architecture/CORE-APPLICATION-PLATFORM-INTEGRATION-AUDIT.md)
+5. [Suite domain model](docs/architecture/BOS-SUITE-DOMAIN-MODEL.md)
 
 ## Implementation status
 
-The B0 source/contract audit is recorded. It confirms substantial existing Core Application Platform code to reuse, but also identifies a PostgreSQL adapter compile blocker and incomplete CI evidence. This repository still has no executable BOSS implementation or runtime integration. Do not begin BOSS installation code until the Core verification gates in the audit are satisfied.
+The B0 source/contract audit is recorded. B1 now introduces the Maven domain reactor and an initial framework-neutral suite domain model with JUnit tests. The Core Application Platform PostgreSQL adapter compile blocker and incomplete CI evidence remain upstream integration gates. BOSS has no application/persistence adapters or runtime integration yet; do not implement a second installation engine.
 
 ## Architecture principles
 
