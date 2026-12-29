@@ -14,17 +14,18 @@ Numou BOSS is not an ERP domain, a second application platform, or a container f
 - **Numou Tenancy, Identity and Security** remain authoritative for tenant, identity and authorization concerns.
 - **Alhambra** provides the UI/design-system implementation; BOSS does not own a parallel UI framework.
 
-See [BOSS Architecture Foundation](docs/architecture/BOS-FOUNDATION.md) and [Capability Composition Contract](docs/architecture/BOS-CAPABILITY-COMPOSITION.md).
+See [BOSS Architecture Foundation](docs/architecture/BOS-FOUNDATION.md), [Capability Composition Contract](docs/architecture/BOS-CAPABILITY-COMPOSITION.md), and the [Core Application Platform Integration Audit](docs/architecture/CORE-APPLICATION-PLATFORM-INTEGRATION-AUDIT.md).
 
 ## Start here
 
 1. [Contributor and agent guidelines](AGENTS.md)
 2. [Architecture foundation and ownership](docs/architecture/BOS-FOUNDATION.md)
 3. [Capability composition contract](docs/architecture/BOS-CAPABILITY-COMPOSITION.md)
+4. [Core Application Platform integration audit](docs/architecture/CORE-APPLICATION-PLATFORM-INTEGRATION-AUDIT.md)
 
 ## Implementation status
 
-This repository begins as an architecture baseline. Documentation does not imply executable implementation, production readiness, or that Core Application Platform contracts are already fully integrated. Implementation must start with a source/contract audit and a small, independently verifiable milestone.
+The B0 source/contract audit is recorded. It confirms substantial existing Core Application Platform code to reuse, but also identifies a PostgreSQL adapter compile blocker and incomplete CI evidence. This repository still has no executable BOSS implementation or runtime integration. Do not begin BOSS installation code until the Core verification gates in the audit are satisfied.
 
 ## Architecture principles
 
