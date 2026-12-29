@@ -2,6 +2,8 @@ package tech.kayys.numou.bos.application.activation;
 
 import tech.kayys.numou.bos.domain.model.SuiteActivationOperation;
 import tech.kayys.numou.foundation.domain.tenant.TenantId;
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletionStage;
@@ -16,6 +18,14 @@ public interface SuiteActivationOperationRepository {
 
     /** Tenant-scoped lookup; implementations must not reveal cross-tenant operation existence. */
     CompletionStage<Optional<SuiteActivationOperation>> find(TenantId tenantId, UUID operationId);
+
+    /**
+     * Returns at most {@code limit} non-terminal operations updated strictly before the cutoff.
+     * Results are ordered oldest-first with stable creation-time and UUID tie-breakers.
+     * Implementations must enforce tenant isolation and reject limits outside 1..200.
+     */
+    CompletionStage<List<SuiteActivationOperation>> findRecoverable(
+            TenantId tenantId, Instant updatedBefore, int limit);
 
     record CreateResult(boolean created, SuiteActivationOperation operation) {
         public CreateResult {
