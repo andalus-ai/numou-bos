@@ -15,5 +15,6 @@
     <description>Business suite composition and lifecycle capability.</description>
     <modules>
         <module>bos-domain</module>
+        <module>bos-application</module>
     </modules>
 </project>
