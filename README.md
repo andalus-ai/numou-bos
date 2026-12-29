@@ -14,7 +14,7 @@ Numou BOSS is not an ERP domain, a second application platform, or a container f
 - **Numou Tenancy, Identity and Security** remain authoritative for tenant, identity and authorization concerns.
 - **Alhambra** provides the UI/design-system implementation; BOSS does not own a parallel UI framework.
 
-See [BOSS Architecture Foundation](docs/architecture/BOS-FOUNDATION.md), [Capability Composition Contract](docs/architecture/BOS-CAPABILITY-COMPOSITION.md), [Core Application Platform Integration Audit](docs/architecture/CORE-APPLICATION-PLATFORM-INTEGRATION-AUDIT.md), and [Suite Domain Model](docs/architecture/BOS-SUITE-DOMAIN-MODEL.md), and [Suite Catalog and Validation](docs/architecture/BOS-SUITE-CATALOG-VALIDATION.md).
+See [BOSS Architecture Foundation](docs/architecture/BOS-FOUNDATION.md), [Capability Composition Contract](docs/architecture/BOS-CAPABILITY-COMPOSITION.md), [Core Application Platform Integration Audit](docs/architecture/CORE-APPLICATION-PLATFORM-INTEGRATION-AUDIT.md), and [Suite Domain Model](docs/architecture/BOS-SUITE-DOMAIN-MODEL.md), [Suite Catalog and Validation](docs/architecture/BOS-SUITE-CATALOG-VALIDATION.md), and [Suite Activation](docs/architecture/BOS-SUITE-ACTIVATION.md).
 
 ## Start here
 
@@ -26,7 +26,7 @@ See [BOSS Architecture Foundation](docs/architecture/BOS-FOUNDATION.md), [Capabi
 
 ## Implementation status
 
-The B0 source/contract audit is recorded. B1 introduces the framework-neutral suite domain model; B2 adds a read-only suite catalog port and a suite composition validation application service with deterministic reports and Core compatibility delegation. The Core Application Platform PostgreSQL adapter compile blocker and incomplete CI evidence remain upstream integration gates. BOSS has no catalog persistence adapter or runtime/Core installation adapter yet; do not implement a second installation engine or capability resolver.
+B0–B2 establish the architecture, suite domain, catalog and deterministic composition validation. B3 adds durable activation-operation contracts and an orchestration service that separates authorization, entitlement and configuration gates, resolves concrete packages through a Core adapter, delegates installation requests to Core, and waits for Core enablement before activating a suite. Database adapters, runtime/Core adapters and a reconciliation worker remain to be implemented; do not implement a second installation engine or capability resolver.
 
 ## Architecture principles
 
