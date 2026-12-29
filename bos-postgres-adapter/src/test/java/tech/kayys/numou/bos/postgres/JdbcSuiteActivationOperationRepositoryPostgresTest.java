@@ -299,6 +299,25 @@ class JdbcSuiteActivationOperationPostgresTest {
     }
 
     @Test
+    void concurrentOperatorsCannotAcquireTheSameLiveRecoveryLease() throws Exception {
+        SuiteActivationOperation operation = operationForTenant(TENANT_A);
+        operations.createIfAbsent(operation).toCompletableFuture().join();
+        Instant at = NOW.plusSeconds(10);
+        var executor = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            var first = executor.submit(() -> operations.claimRecoverable(TENANT_A, operation.id(),
+                    "operator-a", UUID.randomUUID(), at, at.plusSeconds(30)).toCompletableFuture().join());
+            var second = executor.submit(() -> operations.claimRecoverable(TENANT_A, operation.id(),
+                    "operator-b", UUID.randomUUID(), at, at.plusSeconds(30)).toCompletableFuture().join());
+            var a = first.get();
+            var b = second.get();
+            assertTrue(a.isPresent() ^ b.isPresent(), "exactly one concurrent operator may hold the lease");
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
     void expiredClaimCanBeReclaimedAndOldFencingTokenCannotRenewOrRelease() {
         SuiteActivationOperation operation = operationForTenant(TENANT_A);
         operations.createIfAbsent(operation).toCompletableFuture().join();
