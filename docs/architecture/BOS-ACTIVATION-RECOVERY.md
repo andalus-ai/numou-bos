@@ -45,6 +45,14 @@ The activation operation repository exposes a tenant-scoped `findRecoverable` qu
 
 The PostgreSQL adapter executes the query inside the trusted tenant transaction and relies on the forced tenant RLS policy in addition to an explicit tenant predicate. A partial index covers only recoverable statuses. The query is discovery only: it does not claim or lease operations, mutate operation state, schedule work or invoke Core. A future worker/operator workflow must define claim concurrency, authorization and audit semantics before processing discovered rows.
 
+## Recovery lease coordination (B5.15)
+
+BOSS now persists recovery claims independently from activation operations. A claim is keyed by tenant and operation, records an opaque operator identifier, a fresh fencing token, claim time and lease expiry, and is protected by forced tenant RLS. Claim acquisition locks the tenant-scoped operation row and succeeds only while its business status is recoverable and no unexpired claim exists. Competing operators therefore cannot both acquire the same live lease.
+
+Lease expiry is inclusive: a lease is reclaimable when `lease_until <= now`. Every successful acquisition/reclaim must use a new fencing token. Renewal and release require the exact tenant, owner and fencing token, and renewal additionally requires a live lease and a still-recoverable operation. A stale owner cannot mutate a lease after expiry/reclaim. Claims do not change activation status, revision or `updated_at`; they are operational coordination metadata, not business progress.
+
+The repository primitives do not themselves execute recovery or authorize an operator. A trusted application service must derive tenant and actor identity from verified host context, perform resource authorization, issue unpredictable fencing tokens, and require the current token at the recovery execution boundary before invoking the existing recovery coordinator. No BOSS scheduler, provisioning worker or second Core installation state machine is introduced by this increment.
+
 ## Remaining work
 
 An audited FAILED-operation retry policy, concurrency-safe claiming/leases for multiple operators, and operational authorization adapters remain separate increments. Distributed transactions and automatic compensation are not claimed.
