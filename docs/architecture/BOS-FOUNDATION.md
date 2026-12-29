@@ -144,7 +144,7 @@ BOSS should keep a projection of suite composition and installation references; 
 ## 8. Initial bounded implementation sequence
 
 1. **B0 — Contract and ownership audit:** inspect Core M1–M8 live code, descriptor schema, resolver, installation lifecycle, adapters and workflows; map what BOSS can call today.
-2. **B1 — BOSS suite model:** define suite definition, suite version, suite instance, selected capability references and lifecycle invariants. No installer duplication. Initial framework-neutral domain module and tests are now committed; see [Suite Domain Model](BOS-SUITE-DOMAIN-MODEL.md).
+2. **B1 — BOSS suite model:** define suite definition, suite version, suite instance, selected capability references and lifecycle invariants. No installer duplication. Initial framework-neutral domain module and tests are now committed; see [Suite Domain Model](BOS-SUITE-DOMAIN-MODEL.md) and [Suite Catalog and Validation](BOS-SUITE-CATALOG-VALIDATION.md).
 3. **B2 — Suite catalog and validation:** publish/read trusted suite definitions and validate composition against Core's resolver contract.
 4. **B3 — Suite selection and activation orchestration:** authorize, check entitlement, validate configuration and delegate installations to Core.
 5. **B4 — Business workspace composition:** expose tenant-authorized workspace/navigation projections using Alhambra-facing contracts.
@@ -156,8 +156,9 @@ Do not start with a generic plugin marketplace, visual app builder or arbitrary 
 ### Current milestone status
 
 - **B0:** source/contract audit documented; Core PostgreSQL adapter compile blocker and focused CI verification remain upstream gates.
-- **B1:** initial domain model, Maven domain module, JUnit tests and Java 21 CI workflow committed. CI execution/build evidence is pending.
-- **B2–B6:** not started.
+- **B1:** initial domain model, Maven domain module and JUnit tests committed. The first CI run exposed and B2 follow-up corrected a test/API mismatch; latest CI result must be checked before declaring the reactor green.
+- **B2:** read-only catalog port, Core compatibility port, suite selection validation service, stable issue codes, deterministic validation report and unit tests committed. Catalog persistence and Core runtime adapter remain deferred.
+- **B3–B6:** not started.
 
 ## 9. Acceptance criteria for the first implementation
 
