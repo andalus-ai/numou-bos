@@ -65,6 +65,49 @@ public final class ActivateSuiteService {
         });
     }
 
+    /**
+     * Resumes a persisted operation without requiring the original client idempotency key.
+     * The tenant is always taken from the verified actor context and package versions come
+     * exclusively from the durable operation snapshot.
+     */
+    public CompletionStage<SuiteActivationResult> recover(RecoverSuiteActivationCommand command) {
+        Objects.requireNonNull(command);
+        SuiteActivationActor actor = Objects.requireNonNull(actors.currentActor(), "verified actor context");
+        return operations.find(actor.tenantId(), command.operationId()).thenCompose(found -> {
+            if (found.isEmpty()) return CompletableFuture.failedFuture(
+                    new IllegalArgumentException("activation operation was not found in the current tenant"));
+            SuiteActivationOperation operation = found.get();
+            if (operation.status() == SuiteActivationOperationStatus.FAILED)
+                return CompletableFuture.failedFuture(new IllegalStateException(
+                        "failed activation requires an explicit retry policy; recovery will not silently retry it"));
+            if (operation.status() == SuiteActivationOperationStatus.ACTIVE)
+                return CompletableFuture.failedFuture(new IllegalStateException("activation operation is already complete"));
+            return instances.find(actor.tenantId(), operation.suiteInstanceId()).thenCompose(instanceFound -> {
+                if (instanceFound.isEmpty()) return CompletableFuture.failedFuture(
+                        new IllegalStateException("activation suite instance no longer exists"));
+                SuiteInstance instance = instanceFound.get();
+                var selectedIds = instance.selection().applications().stream()
+                        .map(a -> a.reference().applicationId()).collect(java.util.stream.Collectors.toSet());
+                var snapshotIds = operation.packages().stream().map(ResolvedSuiteApplication::applicationId)
+                        .collect(java.util.stream.Collectors.toSet());
+                if (operation.packages().size() != selectedIds.size() || !snapshotIds.equals(selectedIds))
+                    return CompletableFuture.failedFuture(new IllegalStateException(
+                            "stored activation package snapshot does not match the suite selection"));
+                return authorization.requireCanActivate(actor, instance)
+                        .thenCompose(ignored -> entitlements.requireEntitled(actor, instance))
+                        .thenCompose(ignored -> configurations.validate(instance))
+                        .thenCompose(ignored -> {
+                            if (instance.status() != SuiteLifecycleStatus.READY
+                                    && instance.status() != SuiteLifecycleStatus.ACTIVATING)
+                                return CompletableFuture.failedFuture(new IllegalStateException(
+                                        "suite must be READY or ACTIVATING for recovery; actual state is " + instance.status()));
+                            return prepareInstance(instance).thenCompose(ready ->
+                                    requestMissing(actor, ready, operation, false));
+                        });
+            });
+        });
+    }
+
     private CompletionStage<SuiteActivationResult> beginOrResume(SuiteActivationActor actor,
             ActivateSuiteCommand command, SuiteInstance initial, List<ResolvedSuiteApplication> resolved) {
         List<ResolvedSuiteApplication> selected = List.copyOf(Objects.requireNonNull(resolved));
@@ -114,7 +157,7 @@ public final class ActivateSuiteService {
                             }));
                 }
                 return prepareInstance(initial).thenCompose(ready ->
-                        requestMissing(actor, command, ready, resumed, created.created()));
+                        requestMissing(actor, ready, resumed, created.created()));
             });
         });
     }
@@ -129,7 +172,7 @@ public final class ActivateSuiteService {
     }
 
     private CompletionStage<SuiteActivationResult> requestMissing(SuiteActivationActor actor,
-            ActivateSuiteCommand command, SuiteInstance instance, SuiteActivationOperation operation, boolean created) {
+            SuiteInstance instance, SuiteActivationOperation operation, boolean created) {
         CompletionStage<State> chain = CompletableFuture.completedFuture(new State(instance, operation));
         for (ResolvedSuiteApplication application : operation.packages()) {
             chain = chain.thenCompose(state -> requestOne(actor, state, application));
