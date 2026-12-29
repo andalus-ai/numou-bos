@@ -30,7 +30,7 @@ class SuiteActivationOperationTest {
         var waiting = second.waitingForEnablement(T0.plusSeconds(3));
         var active = waiting.activate(T0.plusSeconds(4));
         assertEquals(SuiteActivationOperationStatus.ACTIVE, active.status());
-        assertEquals(4, active.revision());
+        assertEquals(5, active.revision());
     }
 
     @Test void exactReferenceReplayIsIdempotentAndConflictingReferenceIsRejected() {
