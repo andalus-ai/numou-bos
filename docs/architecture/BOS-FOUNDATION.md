@@ -144,7 +144,7 @@ BOSS should keep a projection of suite composition and installation references; 
 ## 8. Initial bounded implementation sequence
 
 1. **B0 — Contract and ownership audit:** inspect Core M1–M8 live code, descriptor schema, resolver, installation lifecycle, adapters and workflows; map what BOSS can call today.
-2. **B1 — BOSS suite model:** define suite definition, suite version, suite instance, selected capability references and lifecycle invariants. No installer duplication.
+2. **B1 — BOSS suite model:** define suite definition, suite version, suite instance, selected capability references and lifecycle invariants. No installer duplication. Initial framework-neutral domain module and tests are now committed; see [Suite Domain Model](BOS-SUITE-DOMAIN-MODEL.md).
 3. **B2 — Suite catalog and validation:** publish/read trusted suite definitions and validate composition against Core's resolver contract.
 4. **B3 — Suite selection and activation orchestration:** authorize, check entitlement, validate configuration and delegate installations to Core.
 5. **B4 — Business workspace composition:** expose tenant-authorized workspace/navigation projections using Alhambra-facing contracts.
@@ -152,6 +152,12 @@ BOSS should keep a projection of suite composition and installation references; 
 7. **B6 — Product integration:** Syirkah BOSS SaaS onboarding, subscription/entitlement integration and selected business suites.
 
 Do not start with a generic plugin marketplace, visual app builder or arbitrary extension runtime. Those are later product/distribution capabilities after the declarative composition contract is proven.
+
+### Current milestone status
+
+- **B0:** source/contract audit documented; Core PostgreSQL adapter compile blocker and focused CI verification remain upstream gates.
+- **B1:** initial domain model, Maven domain module, JUnit tests and Java 21 CI workflow committed. CI execution/build evidence is pending.
+- **B2–B6:** not started.
 
 ## 9. Acceptance criteria for the first implementation
 
