@@ -10,6 +10,7 @@ import tech.kayys.numou.bos.domain.identity.PublisherId;
 import tech.kayys.numou.bos.domain.identity.SuiteId;
 import tech.kayys.numou.bos.domain.identity.SuiteInstanceId;
 import tech.kayys.numou.bos.domain.model.*;
+import tech.kayys.numou.bos.application.lifecycle.*;
 import tech.kayys.numou.foundation.domain.tenant.TenantId;
 
 import java.sql.Connection;
@@ -149,6 +150,106 @@ class JdbcSuiteInstanceRepositoryPostgresTest {
             try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
                 statement.execute("DROP TRIGGER IF EXISTS bos_test_reject_selected_application ON bos_suite_selected_applications");
                 statement.execute("DROP FUNCTION IF EXISTS bos_test_reject_selected_application()");
+            }
+        }
+    }
+
+
+    @Test
+    void lifecycleAuditIsAtomicAndReplayReturnsOriginalTransitionSnapshot() {
+        JdbcSuiteLifecycleRepository lifecycle = new JdbcSuiteLifecycleRepository(
+                new JdbcTenantTransactionRunner(dataSource));
+        SuiteInstance draft = draft(TENANT_A);
+        lifecycle.create(draft).toCompletableFuture().join();
+
+        SuiteInstance active = new SuiteInstance(draft.tenantId(), draft.id(), draft.suiteId(),
+                draft.suiteVersion(), SuiteLifecycleStatus.ACTIVE, 2, draft.selection(),
+                draft.configuration(),
+                List.of(new CoreInstallationReference("numou.analytics", "core-install-1")),
+                draft.createdAt(), NOW.plusSeconds(1));
+        lifecycle.save(active, 1).toCompletableFuture().join();
+
+        UUID commandId = UUID.randomUUID();
+        ManageSuiteCommand command = new ManageSuiteCommand(commandId, active.id(), active.revision(),
+                SuiteLifecycleAction.SUSPEND, null);
+        SuiteInstance suspended = active.suspend(NOW.plusSeconds(2));
+        SuiteLifecycleAuditRecord audit = new SuiteLifecycleAuditRecord(commandId, TENANT_A,
+                active.id(), "actor-1", "correlation-1", SuiteLifecycleAction.SUSPEND,
+                command.fingerprint(), active.revision(), suspended.revision(), active.status(),
+                suspended.status(), suspended.configuration().revision(), NOW.plusSeconds(2));
+
+        SuiteLifecycleSaveResult saved = lifecycle.saveWithAudit(suspended, active.revision(), audit)
+                .toCompletableFuture().join();
+        assertFalse(saved.replayed());
+        assertEquals(SuiteLifecycleStatus.SUSPENDED, saved.instance().status());
+
+        SuiteInstance resumed = suspended.resume(NOW.plusSeconds(3));
+        lifecycle.save(resumed, suspended.revision()).toCompletableFuture().join();
+
+        SuiteLifecycleSaveResult replay = lifecycle.findReplay(TENANT_A, command)
+                .toCompletableFuture().join().orElseThrow();
+        assertTrue(replay.replayed());
+        assertEquals(suspended.revision(), replay.instance().revision());
+        assertEquals(SuiteLifecycleStatus.SUSPENDED, replay.instance().status());
+        assertEquals(SuiteLifecycleStatus.ACTIVE,
+                lifecycle.find(TENANT_A, active.id()).toCompletableFuture().join().orElseThrow().status());
+
+        ManageSuiteCommand altered = new ManageSuiteCommand(commandId, active.id(), active.revision(),
+                SuiteLifecycleAction.ARCHIVE, null);
+        assertThrows(java.util.concurrent.CompletionException.class,
+                () -> lifecycle.findReplay(TENANT_A, altered).toCompletableFuture().join());
+    }
+
+    @Test
+    void lifecycleAuditInsertFailureRollsBackSuiteRevision() throws Exception {
+        JdbcSuiteLifecycleRepository lifecycle = new JdbcSuiteLifecycleRepository(
+                new JdbcTenantTransactionRunner(dataSource));
+        SuiteInstance draft = draft(TENANT_A);
+        lifecycle.create(draft).toCompletableFuture().join();
+        SuiteInstance active = new SuiteInstance(draft.tenantId(), draft.id(), draft.suiteId(),
+                draft.suiteVersion(), SuiteLifecycleStatus.ACTIVE, 2, draft.selection(),
+                draft.configuration(),
+                List.of(new CoreInstallationReference("numou.analytics", "core-install-1")),
+                draft.createdAt(), NOW.plusSeconds(1));
+        lifecycle.save(active, 1).toCompletableFuture().join();
+
+        try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
+            statement.execute("""
+                    CREATE OR REPLACE FUNCTION bos_test_reject_lifecycle_audit()
+                    RETURNS trigger LANGUAGE plpgsql AS $
+                    BEGIN
+                      RAISE EXCEPTION 'injected lifecycle audit failure';
+                    END;
+                    $
+                    """);
+            statement.execute("""
+                    CREATE TRIGGER bos_test_reject_lifecycle_audit
+                    BEFORE INSERT ON bos_suite_lifecycle_audit
+                    FOR EACH ROW EXECUTE FUNCTION bos_test_reject_lifecycle_audit()
+                    """);
+        }
+
+        try {
+            UUID commandId = UUID.randomUUID();
+            ManageSuiteCommand command = new ManageSuiteCommand(commandId, active.id(), active.revision(),
+                    SuiteLifecycleAction.SUSPEND, null);
+            SuiteInstance suspended = active.suspend(NOW.plusSeconds(2));
+            SuiteLifecycleAuditRecord audit = new SuiteLifecycleAuditRecord(commandId, TENANT_A,
+                    active.id(), "actor-1", "correlation-rollback", SuiteLifecycleAction.SUSPEND,
+                    command.fingerprint(), active.revision(), suspended.revision(), active.status(),
+                    suspended.status(), suspended.configuration().revision(), NOW.plusSeconds(2));
+
+            assertThrows(java.util.concurrent.CompletionException.class,
+                    () -> lifecycle.saveWithAudit(suspended, active.revision(), audit)
+                            .toCompletableFuture().join());
+            SuiteInstance persisted = lifecycle.find(TENANT_A, active.id())
+                    .toCompletableFuture().join().orElseThrow();
+            assertEquals(active.revision(), persisted.revision());
+            assertEquals(SuiteLifecycleStatus.ACTIVE, persisted.status());
+        } finally {
+            try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
+                statement.execute("DROP TRIGGER IF EXISTS bos_test_reject_lifecycle_audit ON bos_suite_lifecycle_audit");
+                statement.execute("DROP FUNCTION IF EXISTS bos_test_reject_lifecycle_audit()");
             }
         }
     }
