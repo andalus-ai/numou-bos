@@ -21,7 +21,9 @@ CREATE INDEX ix_bos_suite_instances_tenant_status ON bos_suite_instances (tenant
 CREATE TABLE bos_suite_selected_applications (
     tenant_id UUID NOT NULL, suite_instance_id UUID NOT NULL,
     application_id VARCHAR(180) NOT NULL, version_constraint TEXT NOT NULL, required BOOLEAN NOT NULL,
+    selection_position INTEGER NOT NULL CHECK (selection_position >= 0),
     PRIMARY KEY (tenant_id, suite_instance_id, application_id),
+    UNIQUE (tenant_id, suite_instance_id, selection_position),
     FOREIGN KEY (tenant_id, suite_instance_id) REFERENCES bos_suite_instances (tenant_id, id) ON DELETE RESTRICT
 );
 CREATE TABLE bos_suite_installation_references (
