@@ -108,7 +108,7 @@ public final class JdbcSuiteLifecycleRepository implements SuiteLifecycleReposit
             });
             return CompletableFuture.completedFuture(result);
         } catch (RuntimeException failure) {
-            if (isUniqueViolation(failure)) {
+            if (isUniqueViolation(failure) || failure instanceof PersistenceConflictException) {
                 return findReplay(instance.tenantId(), new ManageSuiteCommand(auditRecord.commandId(),
                         instance.id(), auditRecord.fromRevision(), auditRecord.action(),
                         auditRecord.action() == SuiteLifecycleAction.UPDATE_CONFIGURATION
