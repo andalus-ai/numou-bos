@@ -88,10 +88,6 @@ public final class ActivateSuiteService {
             if (operation.status() == SuiteActivationOperationStatus.ACTIVE)
                 return CompletableFuture.completedFuture(new SuiteActivationResult(
                         SuiteActivationResult.Outcome.REPLAYED, initial, operation));
-            if (!created.created() && !operation.packages().equals(selected))
-                return CompletableFuture.failedFuture(new IllegalStateException(
-                        "replayed activation resolved to a different package set; use the original operation snapshot"));
-
             CompletionStage<SuiteActivationOperation> operationStage = operation.status() == SuiteActivationOperationStatus.FAILED
                     ? operations.save(operation.retry(clock.instant()), operation.revision())
                     : CompletableFuture.completedFuture(operation);
