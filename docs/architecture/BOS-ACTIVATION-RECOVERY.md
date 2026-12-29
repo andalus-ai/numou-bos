@@ -39,6 +39,12 @@ Recovery rechecks authorization, entitlement and configuration validity, then ve
 
 This first explicit recovery increment handles operations in REQUESTED, INSTALLING or WAITING_FOR_ENABLEMENT while the suite is READY or ACTIVATING. FAILED operations are deliberately not silently retried: a later increment must define an explicit retry policy and audit semantics. Recovery does not create a BOSS scheduler or provisioning worker; Core owns durable provisioning and its worker/outbox.
 
+## Bounded operator discovery (B5.14)
+
+The activation operation repository exposes a tenant-scoped `findRecoverable` query for operations in `REQUESTED`, `INSTALLING` or `WAITING_FOR_ENABLEMENT`. The caller supplies an exclusive `updatedBefore` cutoff and a mandatory page size from 1 through 200. Results are ordered by oldest update time, then creation time and operation UUID, providing stable bounded work-queue pages. ACTIVE and FAILED operations are excluded.
+
+The PostgreSQL adapter executes the query inside the trusted tenant transaction and relies on the forced tenant RLS policy in addition to an explicit tenant predicate. A partial index covers only recoverable statuses. The query is discovery only: it does not claim or lease operations, mutate operation state, schedule work or invoke Core. A future worker/operator workflow must define claim concurrency, authorization and audit semantics before processing discovered rows.
+
 ## Remaining work
 
-The explicit recovery API still needs dedicated service and PostgreSQL regression coverage for cross-tenant lookup, stored-snapshot use, replay idempotency and Core idempotency. A bounded discovery query for operator work queues, and an audited FAILED-operation retry policy, remain separate increments. Distributed transactions and automatic compensation are not claimed.
+An audited FAILED-operation retry policy, concurrency-safe claiming/leases for multiple operators, and operational authorization adapters remain separate increments. Distributed transactions and automatic compensation are not claimed.
