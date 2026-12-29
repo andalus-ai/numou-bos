@@ -92,6 +92,67 @@ class JdbcSuiteInstanceRepositoryPostgresTest {
         assertTrue(repository.find(TENANT_B, instance.id()).toCompletableFuture().join().isEmpty());
     }
 
+
+    @Test
+    void optimisticRevisionCompareAndSetRejectsAStaleWriter() {
+        SuiteInstance instance = draft(TENANT_A);
+        repository.create(instance).toCompletableFuture().join();
+
+        SuiteInstance next = instance.beginValidation(NOW.plusSeconds(1));
+        repository.save(next, instance.revision()).toCompletableFuture().join();
+
+        java.util.concurrent.CompletionException conflict = assertThrows(
+                java.util.concurrent.CompletionException.class,
+                () -> repository.save(next, instance.revision()).toCompletableFuture().join());
+        assertInstanceOf(PersistenceConflictException.class, conflict.getCause());
+
+        SuiteInstance persisted = repository.find(TENANT_A, instance.id())
+                .toCompletableFuture().join().orElseThrow();
+        assertEquals(next.revision(), persisted.revision());
+        assertEquals(SuiteLifecycleStatus.VALIDATING, persisted.status());
+    }
+
+    @Test
+    void childWriteFailureRollsBackAggregateAndPreviouslyDeletedChildren() throws Exception {
+        SuiteInstance instance = draft(TENANT_A);
+        repository.create(instance).toCompletableFuture().join();
+
+        try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
+            statement.execute("""
+                    CREATE OR REPLACE FUNCTION bos_test_reject_selected_application()
+                    RETURNS trigger LANGUAGE plpgsql AS $
+                    BEGIN
+                      IF NEW.application_id = 'numou.analytics' THEN
+                        RAISE EXCEPTION 'injected selected-application write failure';
+                      END IF;
+                      RETURN NEW;
+                    END;
+                    $
+                    """);
+            statement.execute("""
+                    CREATE TRIGGER bos_test_reject_selected_application
+                    BEFORE INSERT ON bos_suite_selected_applications
+                    FOR EACH ROW EXECUTE FUNCTION bos_test_reject_selected_application()
+                    """);
+        }
+
+        try {
+            SuiteInstance changed = instance.beginValidation(NOW.plusSeconds(1));
+            assertThrows(java.util.concurrent.CompletionException.class,
+                    () -> repository.save(changed, instance.revision()).toCompletableFuture().join());
+
+            SuiteInstance persisted = repository.find(TENANT_A, instance.id())
+                    .toCompletableFuture().join().orElseThrow();
+            assertEquals(instance, persisted);
+            assertEquals(instance.selection().applications(), persisted.selection().applications());
+        } finally {
+            try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
+                statement.execute("DROP TRIGGER IF EXISTS bos_test_reject_selected_application ON bos_suite_selected_applications");
+                statement.execute("DROP FUNCTION IF EXISTS bos_test_reject_selected_application()");
+            }
+        }
+    }
+
     private static SuiteInstance draft(TenantId tenantId) {
         SuiteId suiteId = SuiteId.generate();
         SuiteDefinition definition = new SuiteDefinition(suiteId, SuiteVersion.of("1.0.0"),
