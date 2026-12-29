@@ -73,7 +73,7 @@ experience:
   navigationProfile: retail/v1
 ```
 
-The production schema must be reconciled with Core's `platform.numou/v1alpha1` application manifest. BOSS must not introduce a second, conflicting capability dependency grammar. If suite-level grouping requires a separate descriptor, it should reference Core application package IDs and delegate package/capability compatibility to Core.
+The BOSS suite descriptor is a distinct product-composition contract; it must not replace, fork or merge into Core's `platform.numou/v1alpha1` Application Manifest. Core's manifest describes one versioned application package and its capability requirements, requested permissions, configuration schema and navigation contributions. The BOSS descriptor describes a customer-selectable suite that may reference multiple Core application packages. It may define suite-level grouping, selection and cross-package constraints, but each package reference must resolve to an immutable application ID plus a package version range, and Core remains authoritative for validating that package and resolving its capability dependencies. BOSS must not create a competing grammar for the dependencies inside an application package.
 
 ## 4. Composition rules
 
