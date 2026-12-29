@@ -97,10 +97,27 @@ public final class ActivateSuiteService {
                         .thenCompose(ignored -> entitlements.requireEntitled(actor, instance))
                         .thenCompose(ignored -> configurations.validate(instance))
                         .thenCompose(ignored -> {
+                            if (instance.status() == SuiteLifecycleStatus.ACTIVE) {
+                                CompletionStage<SuiteActivationOperation> reconciled =
+                                        CompletableFuture.completedFuture(operation);
+                                for (CoreInstallationReference reference : instance.installations()) {
+                                    reconciled = reconciled.thenCompose(current ->
+                                            persistOperationReference(current, reference));
+                                }
+                                return reconciled.thenCompose(withReferences ->
+                                        core.allEnabled(actor.tenantId(), instance.installations()).thenCompose(enabled -> {
+                                            if (!enabled) return CompletableFuture.failedFuture(new IllegalStateException(
+                                                    "suite is ACTIVE but Core no longer reports every referenced installation enabled"));
+                                            SuiteActivationOperation active = withReferences.activate(clock.instant());
+                                            return operations.save(active, withReferences.revision()).thenApply(saved ->
+                                                    new SuiteActivationResult(SuiteActivationResult.Outcome.REPLAYED,
+                                                            instance, saved));
+                                        }));
+                            }
                             if (instance.status() != SuiteLifecycleStatus.READY
                                     && instance.status() != SuiteLifecycleStatus.ACTIVATING)
                                 return CompletableFuture.failedFuture(new IllegalStateException(
-                                        "suite must be READY or ACTIVATING for recovery; actual state is " + instance.status()));
+                                        "suite must be READY, ACTIVATING or ACTIVE for recovery; actual state is " + instance.status()));
                             return prepareInstance(instance).thenCompose(ready ->
                                     requestMissing(actor, ready, operation, false));
                         });
