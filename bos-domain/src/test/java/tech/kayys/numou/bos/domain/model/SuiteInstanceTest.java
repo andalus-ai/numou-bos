@@ -32,6 +32,8 @@ class SuiteInstanceTest {
         assertFalse(snapshot.applications().getLast().required());
         assertThrows(IllegalArgumentException.class,
                 () -> SuiteSelectionSnapshot.fromDefinition(definition, List.of("numou.unknown"), T0));
+        assertThrows(IllegalArgumentException.class,
+                () -> SuiteSelectionSnapshot.fromDefinition(definition, List.of("numou.analytics", "numou.analytics"), T0));
     }
 
     @Test void activatesOnlyAfterEverySelectedApplicationHasCoreInstallationReference() {
