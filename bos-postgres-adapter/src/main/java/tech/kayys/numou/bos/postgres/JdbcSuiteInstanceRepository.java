@@ -33,6 +33,46 @@ public final class JdbcSuiteInstanceRepository implements SuiteInstanceRepositor
     }
 
     @Override
+    public CompletionStage<SuiteInstance> create(SuiteInstance instance) {
+        Objects.requireNonNull(instance, "instance");
+        try {
+            SuiteInstance created = transactions.execute(instance.tenantId(), connection -> {
+                String insert = """
+                    INSERT INTO bos_suite_instances
+                      (suite_id, suite_version, lifecycle_status, revision, selection_revision,
+                       selection_captured_at, configuration_revision, configuration_schema_ref,
+                       configuration_content_digest, configuration_external_ref, configuration_created_at,
+                       updated_at, id, tenant_id, created_at)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                    """;
+                try (PreparedStatement statement = connection.prepareStatement(insert)) {
+                    bindAggregate(statement, instance);
+                    statement.setObject(13, instance.id().value());
+                    statement.setObject(14, instance.tenantId().value());
+                    statement.setTimestamp(15, Timestamp.from(instance.createdAt()));
+                    statement.executeUpdate();
+                }
+                replaceChildren(connection, instance);
+                return instance;
+            });
+            return CompletableFuture.completedFuture(created);
+        } catch (RuntimeException failure) {
+            if (isUniqueViolation(failure)) {
+                return CompletableFuture.failedFuture(
+                        new PersistenceConflictException("Suite instance already exists for this tenant and identifier"));
+            }
+            return CompletableFuture.failedFuture(failure);
+        }
+    }
+
+    private static boolean isUniqueViolation(Throwable failure) {
+        for (Throwable current = failure; current != null; current = current.getCause()) {
+            if (current instanceof SQLException sql && "23505".equals(sql.getSQLState())) return true;
+        }
+        return false;
+    }
+
+    @Override
     public CompletionStage<SuiteInstance> save(SuiteInstance instance, long expectedRevision) {
         Objects.requireNonNull(instance, "instance");
         try {
