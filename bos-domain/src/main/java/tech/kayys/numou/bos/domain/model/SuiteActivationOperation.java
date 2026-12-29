@@ -12,13 +12,15 @@ import java.util.UUID;
  * never a duplicate Core installation aggregate or provisioning state.
  */
 public record SuiteActivationOperation(UUID id, TenantId tenantId, SuiteInstanceId suiteInstanceId,
-        String idempotencyKeyHash, SuiteActivationOperationStatus status, long revision,
+        String idempotencyKeyHash, String hostProfile, SuiteActivationOperationStatus status, long revision,
         List<ResolvedSuiteApplication> packages, List<CoreInstallationReference> installations,
         String failureCode, Instant createdAt, Instant updatedAt) {
     public SuiteActivationOperation {
         Objects.requireNonNull(id); Objects.requireNonNull(tenantId); Objects.requireNonNull(suiteInstanceId);
         if (idempotencyKeyHash == null || !idempotencyKeyHash.matches("^[a-f0-9]{64}$"))
             throw new IllegalArgumentException("idempotencyKeyHash must be lowercase SHA-256");
+        if (hostProfile == null || hostProfile.isBlank()) throw new IllegalArgumentException("hostProfile is required");
+        hostProfile = hostProfile.trim();
         Objects.requireNonNull(status);
         if (revision < 1) throw new IllegalArgumentException("revision must be positive");
         packages = List.copyOf(Objects.requireNonNull(packages));
@@ -36,10 +38,10 @@ public record SuiteActivationOperation(UUID id, TenantId tenantId, SuiteInstance
     }
 
     public static SuiteActivationOperation start(UUID id, TenantId tenantId, SuiteInstanceId instanceId,
-            String keyHash, List<ResolvedSuiteApplication> packages, Instant at) {
+            String keyHash, String hostProfile, List<ResolvedSuiteApplication> packages, Instant at) {
         if (packages.isEmpty()) throw new IllegalArgumentException("activation requires at least one application");
         return new SuiteActivationOperation(id, tenantId, instanceId, keyHash,
-                SuiteActivationOperationStatus.REQUESTED, 1, packages, List.of(), null, at, at);
+                hostProfile, SuiteActivationOperationStatus.REQUESTED, 1, packages, List.of(), null, at, at);
     }
 
     public SuiteActivationOperation recordInstallation(CoreInstallationReference reference, Instant at) {
@@ -85,7 +87,7 @@ public record SuiteActivationOperation(UUID id, TenantId tenantId, SuiteInstance
             String failure, Instant at) {
         Objects.requireNonNull(at);
         if (at.isBefore(updatedAt)) throw new IllegalArgumentException("time cannot move backwards");
-        return new SuiteActivationOperation(id, tenantId, suiteInstanceId, idempotencyKeyHash, next,
+        return new SuiteActivationOperation(id, tenantId, suiteInstanceId, idempotencyKeyHash, hostProfile, next,
                 Math.addExact(revision, 1), packages, refs, failure, createdAt, at);
     }
 }
