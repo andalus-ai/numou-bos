@@ -55,6 +55,6 @@ role. PostgreSQL Testcontainers coverage currently exercises suite aggregate
 creation/read, duplicate-create conflict, tenant isolation, migration
 repeatability, optimistic revision conflicts, aggregate/child rollback after
 an injected child-write failure, lifecycle audit atomicity, and historical
-lifecycle command replay. Activation-operation replay/concurrency and
-least-privilege deployment-role/RLS integration remain to be tested.
+lifecycle command replay. Activation-operation tests additionally exercise concurrent same-key creation, immutable package-snapshot conflict detection, rollback of partial operation/package creation, atomic installation-reference/revision updates, stale writers, and tenant-scoped idempotency. Least-privilege deployment-role/RLS integration remains to be tested.
+Least-privilege deployment-role/RLS integration remains to be tested.
 These JDBC adapters are not yet a production-readiness claim.
