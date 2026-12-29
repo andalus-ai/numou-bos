@@ -87,25 +87,31 @@ public final class ActivateSuiteService {
                     || !operation.idempotencyKeyHash().equals(keyHash)
                     || !operation.hostProfile().equals(command.hostProfile()))
                 return CompletableFuture.failedFuture(new IllegalStateException("idempotency key belongs to another activation"));
-            if (operation.status() == SuiteActivationOperationStatus.ACTIVE)
-                return CompletableFuture.completedFuture(new SuiteActivationResult(
-                        SuiteActivationResult.Outcome.REPLAYED, initial, operation));
             CompletionStage<SuiteActivationOperation> operationStage = operation.status() == SuiteActivationOperationStatus.FAILED
                     ? operations.save(operation.retry(clock.instant()), operation.revision())
                     : CompletableFuture.completedFuture(operation);
             return operationStage.thenCompose(resumed -> {
                 if (initial.status() == SuiteLifecycleStatus.ACTIVE) {
-                    return core.allEnabled(actor.tenantId(), initial.installations()).thenCompose(enabled -> {
-                        if (!enabled) return CompletableFuture.failedFuture(
-                                new IllegalStateException("suite is ACTIVE but Core no longer reports every referenced installation enabled"));
-                        SuiteActivationOperation completed = resumed.status() == SuiteActivationOperationStatus.ACTIVE
-                                ? resumed : resumed.activate(clock.instant());
-                        CompletionStage<SuiteActivationOperation> saved = completed == resumed
-                                ? CompletableFuture.completedFuture(resumed)
-                                : operations.save(completed, resumed.revision());
-                        return saved.thenApply(op -> new SuiteActivationResult(
-                                SuiteActivationResult.Outcome.REPLAYED, initial, op));
-                    });
+                    // Recover the crash window where the suite was persisted ACTIVE but the
+                    // operation's final references/status were not yet committed.
+                    CompletionStage<SuiteActivationOperation> recovered = CompletableFuture.completedFuture(resumed);
+                    for (CoreInstallationReference reference : initial.installations()) {
+                        recovered = recovered.thenCompose(current ->
+                                persistOperationReference(current, reference));
+                    }
+                    return recovered.thenCompose(withReferences ->
+                            core.allEnabled(actor.tenantId(), initial.installations()).thenCompose(enabled -> {
+                                if (!enabled) return CompletableFuture.failedFuture(
+                                        new IllegalStateException("suite is ACTIVE but Core no longer reports every referenced installation enabled"));
+                                SuiteActivationOperation completed = withReferences.status()
+                                        == SuiteActivationOperationStatus.ACTIVE
+                                        ? withReferences : withReferences.activate(clock.instant());
+                                CompletionStage<SuiteActivationOperation> saved = completed == withReferences
+                                        ? CompletableFuture.completedFuture(withReferences)
+                                        : operations.save(completed, withReferences.revision());
+                                return saved.thenApply(op -> new SuiteActivationResult(
+                                        SuiteActivationResult.Outcome.REPLAYED, initial, op));
+                            }));
                 }
                 return prepareInstance(initial).thenCompose(ready ->
                         requestMissing(actor, command, ready, resumed, created.created()));
