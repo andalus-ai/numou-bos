@@ -22,6 +22,7 @@ foreign keys. Application roles must not have `BYPASSRLS`.
 ## Creation, concurrency and replay
 
 - Initial suite creation inserts the suite aggregate and its selected-application snapshot in one tenant-scoped transaction. The insert is create-only: an existing `(tenant_id, id)` is a conflict, never an implicit upsert. An empty initial Core installation-reference set is valid; Core references are recorded only after Core accepts installation requests.
+- Selection snapshots persist an explicit position so the immutable domain list round-trips without reordering.
 
 - Suite writes compare-and-set `(tenant_id, id, revision)`.
 - Activation idempotency is unique on `(tenant_id, idempotency_key_sha256)`.
@@ -46,8 +47,12 @@ foreign keys. Application roles must not have `BYPASSRLS`.
 ## Scope
 
 Migration `V1__bos_suite_persistence.sql` does not mutate or cascade-delete
-Core installation records. JDBC suite-instance, activation-operation and
-lifecycle repositories are initial adapter implementations, not a
-production-readiness claim. Initial suite aggregate creation, migration
-execution wiring and PostgreSQL Testcontainers conformance tests remain
-outstanding.
+Core installation records. `BosPostgresMigrationRunner` applies versioned
+classpath migrations through Flyway when explicitly invoked; it is not called
+implicitly at application startup. Run it with a deployment/migration role
+that has DDL privileges, separately from the restricted tenant-scoped runtime
+role. PostgreSQL Testcontainers coverage currently exercises suite aggregate
+creation/read, duplicate-create conflict, tenant isolation and migration
+repeatability. Optimistic concurrency, lifecycle/activation replay, rollback
+fault injection and deployment-role/RLS integration remain to be tested.
+These JDBC adapters are not yet a production-readiness claim.
