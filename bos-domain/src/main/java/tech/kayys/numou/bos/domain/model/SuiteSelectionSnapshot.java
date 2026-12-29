@@ -21,7 +21,9 @@ public record SuiteSelectionSnapshot(long revision, List<SelectedSuiteApplicatio
 
     public static SuiteSelectionSnapshot fromDefinition(SuiteDefinition definition, List<String> selectedOptionalIds, Instant at) {
         Objects.requireNonNull(definition, "definition cannot be null");
-        Set<String> optional = Set.copyOf(Objects.requireNonNull(selectedOptionalIds, "selectedOptionalIds cannot be null"));
+        List<String> requestedOptional = List.copyOf(Objects.requireNonNull(selectedOptionalIds, "selectedOptionalIds cannot be null"));
+        Set<String> optional = Set.copyOf(requestedOptional);
+        if (optional.size() != requestedOptional.size()) throw new IllegalArgumentException("optional application selection contains duplicates");
         Set<String> knownOptional = definition.optionalApplications().stream()
                 .map(SuiteApplicationReference::applicationId).collect(java.util.stream.Collectors.toSet());
         if (!knownOptional.containsAll(optional)) throw new IllegalArgumentException("selection contains an application not offered as optional");
