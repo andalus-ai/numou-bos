@@ -121,14 +121,14 @@ class JdbcSuiteInstanceRepositoryPostgresTest {
         try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
             statement.execute("""
                     CREATE OR REPLACE FUNCTION bos_test_reject_selected_application()
-                    RETURNS trigger LANGUAGE plpgsql AS $
+                    RETURNS trigger LANGUAGE plpgsql AS '
                     BEGIN
-                      IF NEW.application_id = 'numou.analytics' THEN
-                        RAISE EXCEPTION 'injected selected-application write failure';
+                      IF NEW.application_id = ''numou.analytics'' THEN
+                        RAISE EXCEPTION ''injected selected-application write failure'';
                       END IF;
                       RETURN NEW;
                     END;
-                    $
+                    '
                     """);
             statement.execute("""
                     CREATE TRIGGER bos_test_reject_selected_application
@@ -216,11 +216,11 @@ class JdbcSuiteInstanceRepositoryPostgresTest {
         try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
             statement.execute("""
                     CREATE OR REPLACE FUNCTION bos_test_reject_lifecycle_audit()
-                    RETURNS trigger LANGUAGE plpgsql AS $
+                    RETURNS trigger LANGUAGE plpgsql AS '
                     BEGIN
-                      RAISE EXCEPTION 'injected lifecycle audit failure';
+                      RAISE EXCEPTION ''injected lifecycle audit failure'';
                     END;
-                    $
+                    '
                     """);
             statement.execute("""
                     CREATE TRIGGER bos_test_reject_lifecycle_audit
