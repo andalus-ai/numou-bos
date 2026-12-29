@@ -11,7 +11,7 @@ import java.util.UUID;
 public record SuiteLifecycleAuditRecord(
         UUID commandId, TenantId tenantId, SuiteInstanceId suiteInstanceId,
         String actorId, String correlationId, SuiteLifecycleAction action,
-        long fromRevision, long toRevision, SuiteLifecycleStatus fromStatus,
+        String commandFingerprint, long fromRevision, long toRevision, SuiteLifecycleStatus fromStatus,
         SuiteLifecycleStatus toStatus, long configurationRevision, Instant occurredAt) {
     public SuiteLifecycleAuditRecord {
         Objects.requireNonNull(commandId);
@@ -21,6 +21,8 @@ public record SuiteLifecycleAuditRecord(
         actorId = actorId.trim();
         correlationId = correlationId == null ? "" : correlationId.trim();
         Objects.requireNonNull(action);
+        if (commandFingerprint == null || !commandFingerprint.matches("^[a-f0-9]{64}$"))
+            throw new IllegalArgumentException("commandFingerprint must be lowercase SHA-256");
         if (fromRevision < 1 || toRevision <= fromRevision) throw new IllegalArgumentException("invalid revision range");
         Objects.requireNonNull(fromStatus);
         Objects.requireNonNull(toStatus);
