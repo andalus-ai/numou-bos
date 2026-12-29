@@ -137,7 +137,10 @@ public final class JdbcSuiteActivationOperationRepository implements SuiteActiva
                 }
                 List<SuiteActivationOperation> operations = new ArrayList<>(ids.size());
                 for (UUID id : ids) {
-                    load(connection, tenantId, id).ifPresent(operations::add);
+                    load(connection, tenantId, id)
+                            .filter(operation -> isRecoverable(operation.status())
+                                    && operation.updatedAt().isBefore(updatedBefore))
+                            .ifPresent(operations::add);
                 }
                 return List.copyOf(operations);
             });
@@ -292,6 +295,12 @@ public final class JdbcSuiteActivationOperationRepository implements SuiteActiva
                 || candidate.updatedAt().isBefore(current.updatedAt())) {
             throw new PersistenceConflictException("Activation operation identity, package snapshot or revision is invalid");
         }
+    }
+
+    private static boolean isRecoverable(SuiteActivationOperationStatus status) {
+        return status == SuiteActivationOperationStatus.REQUESTED
+                || status == SuiteActivationOperationStatus.INSTALLING
+                || status == SuiteActivationOperationStatus.WAITING_FOR_ENABLEMENT;
     }
 
     private static long expectedNextRevision(long revision) {
