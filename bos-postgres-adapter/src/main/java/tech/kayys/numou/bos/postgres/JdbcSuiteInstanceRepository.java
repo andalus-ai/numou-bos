@@ -125,7 +125,7 @@ public final class JdbcSuiteInstanceRepository implements SuiteInstanceRepositor
                 try (PreparedStatement child = connection.prepareStatement("""
                     SELECT application_id, version_constraint, required
                     FROM bos_suite_selected_applications
-                    WHERE tenant_id=? AND suite_instance_id=? ORDER BY application_id
+                    WHERE tenant_id=? AND suite_instance_id=? ORDER BY selection_position
                     """)) {
                     child.setObject(1, tenantId.value());
                     child.setObject(2, instanceId);
@@ -190,18 +190,20 @@ public final class JdbcSuiteInstanceRepository implements SuiteInstanceRepositor
         }
         try (PreparedStatement app = connection.prepareStatement("""
                 INSERT INTO bos_suite_selected_applications
-                (tenant_id, suite_instance_id, application_id, version_constraint, required) VALUES (?,?,?,?,?)
+                (tenant_id, suite_instance_id, application_id, version_constraint, required, selection_position) VALUES (?,?,?,?,?,?)
                 """);
              PreparedStatement ref = connection.prepareStatement("""
                 INSERT INTO bos_suite_installation_references
                 (tenant_id, suite_instance_id, application_id, core_installation_id) VALUES (?,?,?,?)
                 """)) {
+            int position = 0;
             for (SelectedSuiteApplication selected : instance.selection().applications()) {
                 app.setObject(1, instance.tenantId().value());
                 app.setObject(2, instance.id().value());
                 app.setString(3, selected.reference().applicationId());
                 app.setString(4, selected.reference().versionConstraint());
                 app.setBoolean(5, selected.required());
+                app.setInt(6, position++);
                 app.addBatch();
             }
             app.executeBatch();
