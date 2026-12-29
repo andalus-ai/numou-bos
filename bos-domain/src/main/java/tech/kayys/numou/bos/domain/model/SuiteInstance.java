@@ -79,8 +79,11 @@ public record SuiteInstance(
             throw new IllegalStateException("installation references can be recorded only during activation or recovery");
         }
         Objects.requireNonNull(reference, "reference cannot be null");
-        if (installations.stream().anyMatch(existing -> existing.applicationId().equals(reference.applicationId()))) {
-            throw new IllegalStateException("an installation reference already exists for this application");
+        var existing = installations.stream()
+                .filter(value -> value.applicationId().equals(reference.applicationId())).findFirst();
+        if (existing.isPresent()) {
+            if (existing.get().equals(reference)) return this; // idempotent replay
+            throw new IllegalStateException("a different Core installation is already referenced for this application");
         }
         return copy(status, selection, configuration, append(installations, reference), at);
     }
