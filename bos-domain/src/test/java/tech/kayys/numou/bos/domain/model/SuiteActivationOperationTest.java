@@ -18,7 +18,7 @@ class SuiteActivationOperationTest {
                 new ResolvedSuiteApplication("numou.analytics", "2.0.1"));
     }
     private static SuiteActivationOperation operation() {
-        return SuiteActivationOperation.start(UUID.randomUUID(), TENANT, INSTANCE, KEY, packages(), T0);
+        return SuiteActivationOperation.start(UUID.randomUUID(), TENANT, INSTANCE, KEY, "saas", packages(), T0);
     }
 
     @Test void recordsPartialProgressAndCompletesOnlyAfterAllCoreReferencesExist() {
@@ -54,7 +54,7 @@ class SuiteActivationOperationTest {
 
     @Test void validatesTenantAndIdempotencyIdentity() {
         assertThrows(IllegalArgumentException.class, () -> new SuiteActivationOperation(
-                UUID.randomUUID(), TENANT, INSTANCE, "not-a-hash", SuiteActivationOperationStatus.REQUESTED,
+                UUID.randomUUID(), TENANT, INSTANCE, "not-a-hash", "saas", SuiteActivationOperationStatus.REQUESTED,
                 1, packages(), List.of(), null, T0, T0));
     }
 }
