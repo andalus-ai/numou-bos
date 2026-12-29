@@ -144,6 +144,13 @@ class ActivateSuiteRecoveryTest {
         }
 
         @Override
+        public CompletableFuture<Optional<SuiteActivationOperation>> find(TenantId tenant, UUID operationId) {
+            return CompletableFuture.completedFuture(operation != null
+                    && operation.tenantId().equals(tenant) && operation.id().equals(operationId)
+                    ? Optional.of(operation) : Optional.empty());
+        }
+
+        @Override
         public CompletableFuture<SuiteActivationOperation> save(SuiteActivationOperation candidate,
                 long expectedRevision) {
             if (operation == null || operation.revision() != expectedRevision
