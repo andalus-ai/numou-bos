@@ -30,27 +30,30 @@ public final class ManageSuiteService {
     public CompletionStage<SuiteLifecycleSaveResult> manage(ManageSuiteCommand command) {
         Objects.requireNonNull(command);
         SuiteActivationActor actor = Objects.requireNonNull(actors.currentActor(), "verified actor context");
-        return suites.find(actor.tenantId(), command.suiteInstanceId()).thenCompose(found -> {
-            if (found.isEmpty()) return CompletableFuture.failedFuture(
-                    new IllegalArgumentException("suite instance was not found in the current tenant"));
-            SuiteInstance current = found.get();
-            if (current.revision() != command.expectedRevision())
-                return CompletableFuture.failedFuture(new IllegalStateException("suite revision conflict"));
-            return authorization.requireAllowed(actor, current, command.action()).thenCompose(ignored -> {
-                SuiteInstance next;
-                try {
-                    next = transition(current, command);
-                } catch (RuntimeException failure) {
-                    return CompletableFuture.failedFuture(failure);
-                }
-                CompletionStage<Void> validation = command.action() == SuiteLifecycleAction.UPDATE_CONFIGURATION
-                        ? configurations.validate(next) : CompletableFuture.completedFuture(null);
-                return validation.thenCompose(valid -> {
-                    var audit = new SuiteLifecycleAuditRecord(command.commandId(), actor.tenantId(), current.id(),
-                            actor.actorId(), actor.correlationId(), command.action(), current.revision(),
-                            next.revision(), current.status(), next.status(), next.configuration().revision(),
-                            clock.instant());
-                    return suites.saveWithAudit(next, current.revision(), audit);
+        return suites.findReplay(actor.tenantId(), command).thenCompose(replay -> {
+            if (replay.isPresent()) return CompletableFuture.completedFuture(replay.get());
+            return suites.find(actor.tenantId(), command.suiteInstanceId()).thenCompose(found -> {
+                if (found.isEmpty()) return CompletableFuture.failedFuture(
+                        new IllegalArgumentException("suite instance was not found in the current tenant"));
+                SuiteInstance current = found.get();
+                if (current.revision() != command.expectedRevision())
+                    return CompletableFuture.failedFuture(new IllegalStateException("suite revision conflict"));
+                return authorization.requireAllowed(actor, current, command.action()).thenCompose(ignored -> {
+                    SuiteInstance next;
+                    try {
+                        next = transition(current, command);
+                    } catch (RuntimeException failure) {
+                        return CompletableFuture.failedFuture(failure);
+                    }
+                    CompletionStage<Void> validation = command.action() == SuiteLifecycleAction.UPDATE_CONFIGURATION
+                            ? configurations.validate(next) : CompletableFuture.completedFuture(null);
+                    return validation.thenCompose(valid -> {
+                        var audit = new SuiteLifecycleAuditRecord(command.commandId(), actor.tenantId(), current.id(),
+                                actor.actorId(), actor.correlationId(), command.action(), current.revision(),
+                                next.revision(), current.status(), next.status(), next.configuration().revision(),
+                                clock.instant());
+                        return suites.saveWithAudit(next, current.revision(), audit);
+                    });
                 });
             });
         });
