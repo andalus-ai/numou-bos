@@ -5,7 +5,7 @@ import java.util.Objects;
 import java.util.regex.Pattern;
 
 /** Semantic version identity for an immutable published suite definition. */
-public record SuiteVersion(String value) implements Comparable<SuiteVersion> {
+public record SuiteVersion(String value) {
     private static final Pattern FORMAT = Pattern.compile(
             "(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)"
                     + "(?:-([0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*))?"
@@ -27,8 +27,8 @@ public record SuiteVersion(String value) implements Comparable<SuiteVersion> {
 
     public static SuiteVersion of(String value) { return new SuiteVersion(value); }
 
-    @Override
-    public int compareTo(SuiteVersion other) {
+    /** Compares SemVer precedence; build metadata does not affect precedence. */
+    public int comparePrecedence(SuiteVersion other) {
         Objects.requireNonNull(other, "other cannot be null");
         var left = FORMAT.matcher(value);
         var right = FORMAT.matcher(other.value);
