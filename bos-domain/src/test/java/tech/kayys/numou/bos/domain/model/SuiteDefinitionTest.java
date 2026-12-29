@@ -41,8 +41,8 @@ class SuiteDefinitionTest {
 
     @Test void semanticVersionsCompareNumericComponentsAndPrereleases() {
         assertTrue(SuiteVersion.of("1.10.0").comparePrecedence(SuiteVersion.of("1.9.9")) > 0);
-        assertTrue(SuiteVersion.of("2.0.0").compareTo(SuiteVersion.of("2.0.0-rc.1")) > 0);
-        assertTrue(SuiteVersion.of("1.0.0-rc.10").compareTo(SuiteVersion.of("1.0.0-rc.2")) > 0);
+        assertTrue(SuiteVersion.of("2.0.0").comparePrecedence(SuiteVersion.of("2.0.0-rc.1")) > 0);
+        assertTrue(SuiteVersion.of("1.0.0-rc.10").comparePrecedence(SuiteVersion.of("1.0.0-rc.2")) > 0);
         assertThrows(IllegalArgumentException.class, () -> SuiteVersion.of("01.0.0"));
         assertThrows(IllegalArgumentException.class, () -> SuiteVersion.of("1.0.0-rc.01"));
     }
