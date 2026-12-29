@@ -82,7 +82,7 @@ class SuiteInstanceTest {
                 .beginValidation(T0.plusSeconds(1)).markReady(T0.plusSeconds(2)).beginActivation(T0.plusSeconds(3))
                 .recordInstallation(new CoreInstallationReference("numou.commerce", "install-1"), T0.plusSeconds(4))
                 .activate(T0.plusSeconds(5));
-        assertEquals(SuiteLifecycleStatus.ACTIVE, instance.suspend(T0.plusSeconds(6)).status());
+        assertEquals(SuiteLifecycleStatus.SUSPENDED, instance.suspend(T0.plusSeconds(6)).status());
         assertEquals(SuiteLifecycleStatus.ACTIVE, instance.suspend(T0.plusSeconds(6)).resume(T0.plusSeconds(7)).status());
     }
 }
