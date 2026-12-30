@@ -200,6 +200,39 @@ public final class JdbcSuiteActivationOperationRepository implements SuiteActiva
     }
 
     @Override
+    public CompletionStage<Boolean> hasLiveClaim(
+            TenantId tenantId, UUID operationId, String ownerId, UUID fencingToken, Instant now) {
+        Objects.requireNonNull(tenantId, "tenantId");
+        Objects.requireNonNull(operationId, "operationId");
+        if (ownerId == null || ownerId.isBlank()) throw new IllegalArgumentException("ownerId is required");
+        Objects.requireNonNull(fencingToken, "fencingToken");
+        Objects.requireNonNull(now, "now");
+        try {
+            boolean live = transactions.execute(tenantId, connection -> {
+                try (PreparedStatement statement = connection.prepareStatement("""
+                        SELECT 1
+                        FROM bos_suite_activation_recovery_claims c
+                        JOIN bos_suite_activation_operations o
+                          ON o.tenant_id=c.tenant_id AND o.id=c.operation_id
+                        WHERE c.tenant_id=? AND c.operation_id=? AND c.owner_id=? AND c.fencing_token=?
+                          AND c.lease_until > ?
+                          AND o.operation_status IN ('REQUESTED','INSTALLING','WAITING_FOR_ENABLEMENT')
+                        """)) {
+                    statement.setObject(1, tenantId.value());
+                    statement.setObject(2, operationId);
+                    statement.setString(3, ownerId.trim());
+                    statement.setObject(4, fencingToken);
+                    statement.setTimestamp(5, Timestamp.from(now));
+                    try (ResultSet row = statement.executeQuery()) { return row.next(); }
+                }
+            });
+            return CompletableFuture.completedFuture(live);
+        } catch (RuntimeException failure) {
+            return CompletableFuture.failedFuture(failure);
+        }
+    }
+
+    @Override
     public CompletionStage<Optional<SuiteActivationRecoveryClaim>> renewClaim(
             TenantId tenantId, UUID operationId, String ownerId, UUID fencingToken,
             Instant now, Instant leaseUntil) {
