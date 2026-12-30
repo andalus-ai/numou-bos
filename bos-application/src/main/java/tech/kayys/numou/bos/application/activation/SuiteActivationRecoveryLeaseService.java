@@ -14,7 +14,7 @@ import java.util.concurrent.CompletionStage;
  * Authorized application boundary for acquiring, renewing and releasing recovery leases.
  * Tenant and owner identity are derived from verified actor context, never request fields.
  */
-public final class SuiteActivationRecoveryLeaseService {
+public final class SuiteActivationRecoveryLeaseService implements SuiteActivationRecoveryClaimValidator {
     private final SuiteActivationActorProvider actors;
     private final SuiteActivationOperationRepository operations;
     private final SuiteInstanceRepository instances;
@@ -70,6 +70,7 @@ public final class SuiteActivationRecoveryLeaseService {
      * This is an entry-point guard, not a distributed execution fence: Core idempotency remains
      * the duplicate-request safeguard if a lease expires after this check.
      */
+    @Override
     public CompletionStage<Boolean> hasAuthorizedLiveClaim(UUID operationId, UUID fencingToken) {
         Objects.requireNonNull(operationId, "operationId");
         Objects.requireNonNull(fencingToken, "fencingToken");
