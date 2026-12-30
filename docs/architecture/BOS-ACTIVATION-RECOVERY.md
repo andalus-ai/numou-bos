@@ -51,7 +51,9 @@ BOSS now persists recovery claims independently from activation operations. A cl
 
 Lease expiry is inclusive: a lease is reclaimable when `lease_until <= now`. Every successful acquisition/reclaim must use a new fencing token. Renewal and release require the exact tenant, owner and fencing token, and renewal additionally requires a live lease and a still-recoverable operation. A stale owner cannot mutate a lease after expiry/reclaim. Claims do not change activation status, revision or `updated_at`; they are operational coordination metadata, not business progress.
 
-The repository primitives do not themselves execute recovery or authorize an operator. A trusted application service must derive tenant and actor identity from verified host context, perform resource authorization, issue unpredictable fencing tokens, and require the current token at the recovery execution boundary before invoking the existing recovery coordinator. No BOSS scheduler, provisioning worker or second Core installation state machine is introduced by this increment.
+The application layer now exposes `SuiteActivationRecoveryLeaseService` with claim, renew and release commands. It derives tenant and owner from the verified actor provider, loads the operation and suite instance within that tenant, and performs the suite activation authorization check before each lease mutation. Lease requests are bounded to 15 seconds through 5 minutes. Fencing tokens are generated server-side; callers supply the token only for renewal/release, never an owner or tenant identifier.
+
+The repository primitives do not themselves execute recovery. The application lease service authorizes claim, renewal and release, but this increment does not yet make the recovery execution entry point require a live claim token. That enforcement remains a separate follow-up; do not treat a lease as proof that recovery has completed or as a replacement for Core idempotency. No BOSS scheduler, provisioning worker or second Core installation state machine is introduced by this increment.
 
 ## Remaining work
 
