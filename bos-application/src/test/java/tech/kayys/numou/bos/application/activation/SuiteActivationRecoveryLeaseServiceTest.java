@@ -77,6 +77,26 @@ class SuiteActivationRecoveryLeaseServiceTest {
     }
 
     @Test
+    void liveClaimValidationRequiresExactOwnerTokenAndUnexpiredLease() {
+        SuiteInstance instance = suite();
+        SuiteActivationOperation operation = operation(instance);
+        MemoryOperations operations = new MemoryOperations(operation);
+        SuiteActivationRecoveryLeaseService service = service(instance, operations,
+                (actor, suite) -> CompletableFuture.completedFuture(null));
+        SuiteActivationRecoveryClaim claim = service.claim(new ClaimSuiteActivationRecoveryCommand(
+                operation.id(), java.time.Duration.ofSeconds(30))).toCompletableFuture().join().orElseThrow();
+
+        assertTrue(service.hasAuthorizedLiveClaim(operation.id(), claim.fencingToken())
+                .toCompletableFuture().join());
+        assertFalse(service.hasAuthorizedLiveClaim(operation.id(), UUID.randomUUID())
+                .toCompletableFuture().join());
+        assertTrue(service.release(new ReleaseSuiteActivationRecoveryClaimCommand(
+                operation.id(), claim.fencingToken())).toCompletableFuture().join());
+        assertFalse(service.hasAuthorizedLiveClaim(operation.id(), claim.fencingToken())
+                .toCompletableFuture().join());
+    }
+
+    @Test
     void rejectsLeaseDurationsOutsideOperationalBounds() {
         assertThrows(IllegalArgumentException.class, () -> new ClaimSuiteActivationRecoveryCommand(
                 UUID.randomUUID(), java.time.Duration.ofSeconds(14)));
