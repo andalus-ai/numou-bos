@@ -23,7 +23,7 @@ import java.util.concurrent.CompletionStage;
  * BOSS suite activation coordinator. Durable progress and idempotency live in
  * repositories; actual package installation and lifecycle remain in Core.
  */
-public final class ActivateSuiteService {
+public final class ActivateSuiteService implements SuiteActivationRecoveryCoordinator {
     private final SuiteActivationActorProvider actors;
     private final SuiteInstanceRepository instances;
     private final SuiteActivationOperationRepository operations;
@@ -70,6 +70,7 @@ public final class ActivateSuiteService {
      * The tenant is always taken from the verified actor context and package versions come
      * exclusively from the durable operation snapshot.
      */
+    @Override
     public CompletionStage<SuiteActivationResult> recover(RecoverSuiteActivationCommand command) {
         Objects.requireNonNull(command);
         SuiteActivationActor actor = Objects.requireNonNull(actors.currentActor(), "verified actor context");
