@@ -363,6 +363,44 @@ class JdbcSuiteActivationOperationPostgresTest {
         assertEquals(at.plusSeconds(40), renewed.leaseUntil());
     }
 
+    @Test
+    void liveClaimValidationRequiresExactTenantOwnerTokenAndUnexpiredLease() {
+        SuiteActivationOperation operation = operationForTenant(TENANT_A);
+        operations.createIfAbsent(operation).toCompletableFuture().join();
+        Instant claimedAt = NOW.plusSeconds(100);
+        Instant leaseUntil = claimedAt.plusSeconds(30);
+        UUID token = UUID.randomUUID();
+        operations.claimRecoverable(TENANT_A, operation.id(), "operator-a", token,
+                claimedAt, leaseUntil).toCompletableFuture().join().orElseThrow();
+
+        assertTrue(operations.hasLiveClaim(TENANT_A, operation.id(), "operator-a", token,
+                claimedAt.plusSeconds(1)).toCompletableFuture().join());
+        assertFalse(operations.hasLiveClaim(TENANT_B, operation.id(), "operator-a", token,
+                claimedAt.plusSeconds(1)).toCompletableFuture().join());
+        assertFalse(operations.hasLiveClaim(TENANT_A, operation.id(), "operator-b", token,
+                claimedAt.plusSeconds(1)).toCompletableFuture().join());
+        assertFalse(operations.hasLiveClaim(TENANT_A, operation.id(), "operator-a", UUID.randomUUID(),
+                claimedAt.plusSeconds(1)).toCompletableFuture().join());
+        assertFalse(operations.hasLiveClaim(TENANT_A, operation.id(), "operator-a", token,
+                leaseUntil).toCompletableFuture().join(), "lease expiry is exclusive");
+    }
+
+    @Test
+    void liveClaimValidationRejectsTerminalOperationEvenBeforeLeaseExpiry() {
+        SuiteActivationOperation operation = operationForTenant(TENANT_A);
+        operations.createIfAbsent(operation).toCompletableFuture().join();
+        Instant claimedAt = NOW.plusSeconds(200);
+        UUID token = UUID.randomUUID();
+        operations.claimRecoverable(TENANT_A, operation.id(), "operator-a", token,
+                claimedAt, claimedAt.plusSeconds(60)).toCompletableFuture().join().orElseThrow();
+
+        SuiteActivationOperation failed = operation.fail("OPERATOR_TERMINAL", claimedAt.plusSeconds(1));
+        operations.save(failed, operation.revision()).toCompletableFuture().join();
+
+        assertFalse(operations.hasLiveClaim(TENANT_A, operation.id(), "operator-a", token,
+                claimedAt.plusSeconds(2)).toCompletableFuture().join());
+    }
+
     private static SuiteActivationOperation operationForTenant(TenantId tenant, Instant createdAt) {
         SuiteInstance suite = createSuite(tenant);
         return SuiteActivationOperation.start(UUID.randomUUID(), tenant, suite.id(),
