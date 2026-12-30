@@ -55,6 +55,8 @@ The application layer now exposes `SuiteActivationRecoveryLeaseService` with cla
 
 The application lease service authorizes claim, renewal and release. The claim-enforced `ClaimedSuiteActivationRecoveryService` is the operator/worker recovery entry point: it re-resolves the verified actor, rechecks suite authorization, and validates the exact tenant, owner, fencing token, live lease and recoverable operation status immediately before delegating to `ActivateSuiteService.recover`. Missing, expired, stale, cross-tenant, wrong-owner and terminal-operation claims fail closed. The lower-level recovery coordinator remains available for trusted internal replay paths; external operator/worker adapters should expose only the claim-enforced boundary.
 
+B5.19 introduces narrow application ports for authorized live-claim validation and durable activation recovery. The claim-enforced service now depends on these ports rather than concrete service classes, allowing its dispatch boundary to be tested independently. Application tests verify that a valid claim dispatches exactly once with the persisted operation UUID, while absent/expired or otherwise invalid claims and authorization failures never invoke the recovery coordinator. Null commands are rejected before either boundary is called.
+
 This is an entry-point lease guard, not a strict distributed execution fence. A lease can expire after validation while an asynchronous Core request is in flight. Core's stable operation/application idempotency key remains the downstream duplicate-request safeguard; this design does not claim that the fencing token is enforced by Core. No BOSS scheduler, provisioning worker or second Core installation state machine is introduced by this increment.
 
 ## Remaining work
