@@ -146,6 +146,13 @@ class SuiteActivationRecoveryLeaseServiceTest {
             claim = new SuiteActivationRecoveryClaim(tenant, id, owner, token, until);
             return CompletableFuture.completedFuture(Optional.of(claim));
         }
+        @Override public CompletionStage<Boolean> hasLiveClaim(
+                TenantId tenant, UUID id, String owner, UUID token, Instant now) {
+            return CompletableFuture.completedFuture(claim != null
+                    && claim.tenantId().equals(tenant) && claim.operationId().equals(id)
+                    && claim.ownerId().equals(owner) && claim.fencingToken().equals(token)
+                    && claim.leaseUntil().isAfter(now));
+        }
         @Override public CompletionStage<Optional<SuiteActivationRecoveryClaim>> renewClaim(
                 TenantId tenant, UUID id, String owner, UUID token, Instant now, Instant until) {
             if (claim == null || !claim.tenantId().equals(tenant) || !claim.operationId().equals(id)
