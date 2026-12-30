@@ -198,6 +198,12 @@ class ActivateSuiteRecoveryTest {
         }
 
         @Override
+        public CompletableFuture<Boolean> hasLiveClaim(TenantId tenant, UUID operationId,
+                String owner, UUID token, Instant now) {
+            return CompletableFuture.completedFuture(false);
+        }
+
+        @Override
         public CompletableFuture<Optional<SuiteActivationRecoveryClaim>> renewClaim(
                 TenantId tenant, UUID operationId, String owner, UUID token, Instant now, Instant leaseUntil) {
             return CompletableFuture.completedFuture(Optional.empty());
