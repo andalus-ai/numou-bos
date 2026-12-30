@@ -35,6 +35,10 @@ public interface SuiteActivationOperationRepository {
             TenantId tenantId, UUID operationId, String ownerId, UUID fencingToken,
             Instant now, Instant leaseUntil);
 
+    /** Checks a live claim for the exact tenant, owner and fencing token; terminal operations never qualify. */
+    CompletionStage<Boolean> hasLiveClaim(
+            TenantId tenantId, UUID operationId, String ownerId, UUID fencingToken, Instant now);
+
     /** Renews only a live lease held by the matching owner and fencing token. */
     CompletionStage<Optional<SuiteActivationRecoveryClaim>> renewClaim(
             TenantId tenantId, UUID operationId, String ownerId, UUID fencingToken,
