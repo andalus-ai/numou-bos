@@ -89,8 +89,20 @@ class SuiteActivationRecoveryLeaseServiceTest {
         return new SuiteActivationRecoveryLeaseService(
                 () -> new SuiteActivationActor(TENANT, "verified-operator", "corr"),
                 operations,
-                (tenant, id) -> CompletableFuture.completedFuture(
-                        tenant.equals(TENANT) && id.equals(instance.id()) ? Optional.of(instance) : Optional.empty()),
+                new SuiteInstanceRepository() {
+                    @Override public CompletionStage<Optional<SuiteInstance>> find(
+                            TenantId tenant, SuiteInstanceId id) {
+                        return CompletableFuture.completedFuture(
+                                tenant.equals(TENANT) && id.equals(instance.id())
+                                        ? Optional.of(instance) : Optional.empty());
+                    }
+                    @Override public CompletionStage<SuiteInstance> create(SuiteInstance value) {
+                        throw new UnsupportedOperationException();
+                    }
+                    @Override public CompletionStage<SuiteInstance> save(SuiteInstance value, long revision) {
+                        throw new UnsupportedOperationException();
+                    }
+                },
                 authorization, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
