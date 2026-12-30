@@ -10,11 +10,11 @@ import java.util.concurrent.CompletionStage;
  * idempotent recovery coordinator.
  */
 public final class ClaimedSuiteActivationRecoveryService {
-    private final SuiteActivationRecoveryLeaseService leases;
-    private final ActivateSuiteService activation;
+    private final SuiteActivationRecoveryClaimValidator leases;
+    private final SuiteActivationRecoveryCoordinator activation;
 
     public ClaimedSuiteActivationRecoveryService(
-            SuiteActivationRecoveryLeaseService leases, ActivateSuiteService activation) {
+            SuiteActivationRecoveryClaimValidator leases, SuiteActivationRecoveryCoordinator activation) {
         this.leases = Objects.requireNonNull(leases);
         this.activation = Objects.requireNonNull(activation);
     }
