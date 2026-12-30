@@ -65,6 +65,22 @@ public final class SuiteActivationRecoveryLeaseService {
                         command.fencingToken(), clock.instant()));
     }
 
+    /**
+     * Revalidates authorization and the exact live lease immediately before recovery dispatch.
+     * This is an entry-point guard, not a distributed execution fence: Core idempotency remains
+     * the duplicate-request safeguard if a lease expires after this check.
+     */
+    public CompletionStage<Boolean> hasAuthorizedLiveClaim(UUID operationId, UUID fencingToken) {
+        Objects.requireNonNull(operationId, "operationId");
+        Objects.requireNonNull(fencingToken, "fencingToken");
+        SuiteActivationActor actor = Objects.requireNonNull(actors.currentActor(), "verified actor context");
+        return authorizedOperation(actor, operationId).thenCompose(operation -> {
+            if (!recoverable(operation.status())) return CompletableFuture.completedFuture(false);
+            return operations.hasLiveClaim(actor.tenantId(), operationId, actor.actorId(),
+                    fencingToken, clock.instant());
+        });
+    }
+
     private CompletionStage<SuiteActivationOperation> authorizedOperation(
             SuiteActivationActor actor, UUID operationId) {
         return operations.find(actor.tenantId(), operationId).thenCompose(found -> {
