@@ -59,6 +59,12 @@ B5.19 introduces narrow application ports for authorized live-claim validation a
 
 This is an entry-point lease guard, not a strict distributed execution fence. A lease can expire after validation while an asynchronous Core request is in flight. Core's stable operation/application idempotency key remains the downstream duplicate-request safeguard; this design does not claim that the fencing token is enforced by Core. No BOSS scheduler, provisioning worker or second Core installation state machine is introduced by this increment.
 
+## Bounded recovery worker orchestration (B5.20)
+
+The application layer now provides an explicit bounded recovery batch invocation. Discovery derives the tenant from verified actor context and delegates to the tenant-scoped, cutoff-bounded repository query. The worker processes the returned page sequentially: acquire an authorized lease, invoke only the claim-enforced recovery entry point with its fencing token, then release the lease on both success and failure. Operations already claimed by another worker are reported as skipped; recovery and release failures are surfaced as per-operation outcomes rather than aborting the remaining page.
+
+The worker does not create threads, timers, schedulers or a hosted background process. A deployment adapter owns scheduling and invocation cadence. Batch size is bounded to 1..200 and lease duration remains bounded to 15 seconds..5 minutes. The current worker does not renew leases while a recovery call is in flight; deployments must size the lease for bounded execution. A later heartbeat increment should add host-managed periodic renewal and explicit lease-loss handling before using this worker for potentially long-running Core operations. Core remains the installation/provisioning authority.
+
 ## Remaining work
 
 An audited FAILED-operation retry policy, concurrency-safe claiming/leases for multiple operators, and operational authorization adapters remain separate increments. Distributed transactions and automatic compensation are not claimed.
