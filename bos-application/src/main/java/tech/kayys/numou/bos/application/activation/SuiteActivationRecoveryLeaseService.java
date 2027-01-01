@@ -14,7 +14,7 @@ import java.util.concurrent.CompletionStage;
  * Authorized application boundary for acquiring, renewing and releasing recovery leases.
  * Tenant and owner identity are derived from verified actor context, never request fields.
  */
-public final class SuiteActivationRecoveryLeaseService implements SuiteActivationRecoveryClaimValidator {
+public final class SuiteActivationRecoveryLeaseService implements SuiteActivationRecoveryClaimValidator, SuiteActivationRecoveryClaimManager {
     private final SuiteActivationActorProvider actors;
     private final SuiteActivationOperationRepository operations;
     private final SuiteInstanceRepository instances;
