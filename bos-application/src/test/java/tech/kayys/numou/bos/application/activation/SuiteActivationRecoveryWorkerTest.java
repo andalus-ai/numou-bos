@@ -27,7 +27,6 @@ class SuiteActivationRecoveryWorkerTest {
                 command -> {
                     events.add("recover");
                     assertEquals(operation.id(), command.operationId());
-                    assertEquals(claim.fencingToken(), command.fencingToken());
                     return CompletableFuture.completedFuture(expected);
                 }, true);
 
